@@ -1,10 +1,10 @@
 from typing import Annotated
-
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, PositiveInt
 
-from src.services.class_feature_service import ClassFeatureService, FeatureError
+from src.controller import Controller
+from src.services.class_feature_service import FeatureError
 
 
 class FavoriteReplacement(BaseModel):
@@ -25,10 +25,8 @@ class RankedClass(BaseModel):
     rating: float
 
 
-def get_class_feature_service() -> ClassFeatureService:
-    from src.repositories.class_feature_repository import ClassFeatureRepository
-
-    return ClassFeatureService(ClassFeatureRepository())
+def get_class_feature_service() -> Controller:
+    return Controller()
 
 
 def require_signed_in_account(request: Request) -> int:
@@ -60,8 +58,7 @@ def require_course_manager(
             detail="Course management permission is required.",
         )
 
-
-Service = Annotated[ClassFeatureService, Depends(get_class_feature_service)]
+Service = Annotated[Controller, Depends(get_class_feature_service)]
 
 
 class ClassFeatureController:
