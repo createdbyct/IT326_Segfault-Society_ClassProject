@@ -1,10 +1,9 @@
 from src.service import Service
 
-import Service
-
 class Controller():
 	def __init__(self):
 		self.service = Service()
+		self.logged_in_accounts = set() # usernames of the accounts the client currently has access to
 
 	def create_new_account(self, username: str, password: str, email: str):
 		# Pass raw parameters to service
@@ -12,7 +11,11 @@ class Controller():
 
 	def delete_account(self, username: str, password: str):
 		# Pass raw parameters to service
-		return self.service.delete_account(username, password)
+		success = self.service.delete_account(username, password)
+		# A deleted account can't stay logged in
+		if success:
+			self.logged_in_accounts.discard(username)
+		return success
 
 	def update_account(self, username: str, old_password: str, new_password: str, email: str):
 		# Pass raw parameters to service
@@ -20,12 +23,19 @@ class Controller():
 
 	def login(self, username: str, password: str):
 		# Pass raw parameters to service
-		return self.service.login(username, password)
+		success = self.service.login(username, password)
+		# Grant client access to the account if successful
+		if success:
+			self.logged_in_accounts.add(username)
+		return success
 
 	def logout(self, username):
-		# No validation necessary
-		return True
-	
+		# No validation necessary, remove client access to the account if it has access
+		if username in self.logged_in_accounts:
+			self.logged_in_accounts.remove(username)
+			return True
+		return False
+
 	def update_class_review(self, review_id: int, rating: float, comment: str):
 		self.service.update_class_review(review_id, rating, comment)
 

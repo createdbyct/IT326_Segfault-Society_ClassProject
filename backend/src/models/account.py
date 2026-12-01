@@ -16,7 +16,6 @@ if TYPE_CHECKING:
     from src.models.review import Review
     from src.models.review_details import ReviewDetails
 
-
 password_hasher = PasswordHash.recommended()
 
 
@@ -49,6 +48,21 @@ class Account(SQLModel, table=True):
     review_details_created: list["ReviewDetails"] = Relationship(
         back_populates="created_by_account"
     )
+
+    # Constructor
+
+    def __init__(self, username: str = None, password: str = None, email: str = None, **kwargs):
+        # Every parameter is optional because SQLModel calls Account() with no arguments when it validates request data,
+        # then fills in the attributes itself
+        if username is not None:
+            kwargs["username"] = username
+        if email is not None:
+            kwargs["email"] = email
+        # Generate the password hash from the plain text password if one is provided
+        # (password_hash can still be passed in directly, which the existing tests do)
+        if password is not None:
+            kwargs["password_hash"] = password_hasher.hash(password)
+        super().__init__(**kwargs)
 
     @property
     def reviews_created(self) -> list["Review"]:
