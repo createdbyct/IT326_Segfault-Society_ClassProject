@@ -38,15 +38,11 @@ class AccountOps:
 
         return True
 
-    def deleteAccount(self, username: str, password: str) -> bool:
+    def deleteAccount(self, account: Account) -> bool:
         with Session(engine) as session:
-            # Return false if the username doesn't exist
-            saved_account = self._get_by_username(session, username)
+            # Return false if the account isn't saved in the database
+            saved_account = session.get(Account, account.id) if account.id is not None else None
             if saved_account is None:
-                return False
-
-            # Return false if the password doesn't match the existing account's password hash
-            if not saved_account.validatePassword(password):
                 return False
 
             # Remove the reviews created by the account (cascading delete)
@@ -63,6 +59,10 @@ class AccountOps:
     def getAccountByID(self, id: int) -> Account | None:
         with Session(engine) as session:
             return session.get(Account, id)
+
+    def getAccountByUsername(self, username: str) -> Account | None:
+        with Session(engine) as session:
+            return self._get_by_username(session, username)
 
     def getAccounts(
         self,

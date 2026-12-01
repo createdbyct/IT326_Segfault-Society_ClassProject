@@ -40,8 +40,17 @@ class Service():
 		if re.match(self.PASSWORD_REGEX, password) is None:
 			return False
 
-		# Pass the validated parameters to account_ops and return
-		return self.account_ops.deleteAccount(username, password)
+		# Return false if the username doesn't exist
+		account = self.account_ops.getAccountByUsername(username)
+		if account is None:
+			return False
+
+		# Return false if the password doesn't match the account's password hash
+		if not account.validatePassword(password):
+			return False
+
+		# Pass the validated account to account_ops and return
+		return self.account_ops.deleteAccount(account)
 
 	def update_account(self, username: str, old_password: str, new_password: str, email: str):
 		# Check parameters against regular expressions

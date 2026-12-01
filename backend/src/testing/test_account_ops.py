@@ -114,7 +114,7 @@ def test_delete_account():
 	account_id = a.id
 
 	try:
-		success = account_ops.deleteAccount("test_account", "Password1!") #method to test
+		success = account_ops.deleteAccount(a) #method to test
 	except Exception:
 		assert False
 
@@ -128,39 +128,13 @@ def test_delete_account():
 		if results.first() is not None:
 			assert False
 
-def test_delete_account_for_wrong_password():
+def test_delete_account_for_invalid_account():
 	#setup
-	#create needed rows in db
+	#account that was never added to the database
 	a = Account("test_account", "Password1!", "test@test.com")
-	with Session(engine) as session:
-		session.add(a)
-		session.commit()
-		session.refresh(a)
-	account_id = a.id
 
 	try:
-		success = account_ops.deleteAccount("test_account", "WrongPassword1!") #method to test
-	except Exception:
-		assert False
-
-	if success != False:
-		assert False
-
-	#make sure the account was not deleted
-	with Session(engine) as session:
-		statement = select(Account).where(Account.id==account_id)
-		results = session.exec(statement)
-		if results.first() is None:
-			assert False
-
-	#cleanup
-	with Session(engine) as session:
-		session.delete(a)
-		session.commit()
-
-def test_delete_account_for_invalid_username():
-	try:
-		success = account_ops.deleteAccount("test_account", "Password1!") #method to test
+		success = account_ops.deleteAccount(a) #method to test
 	except Exception:
 		assert False
 
