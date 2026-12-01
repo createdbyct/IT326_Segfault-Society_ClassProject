@@ -1,9 +1,11 @@
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
+from sqlmodel import *
+from src.database import engine
 
 from pwdlib import PasswordHash
 from pwdlib.exceptions import UnknownHashError
-from sqlmodel import Field, Relationship, SQLModel
+from sqlmodel import Field, Relationship, SQLModel, Session, select
 
 from src.models.link_tables import ReviewDislike
 from src.models.link_tables import ReviewLike
@@ -13,7 +15,6 @@ if TYPE_CHECKING:
     from src.models.course import Course
     from src.models.review import Review
     from src.models.review_details import ReviewDetails
-
 
 password_hasher = PasswordHash.recommended()
 
@@ -48,6 +49,21 @@ class Account(SQLModel, table=True):
         back_populates="created_by_account"
     )
 
+    # Constructor
+
+    def __init__(self, username: str = None, password: str = None, email: str = None, **kwargs):
+        # Every parameter is optional because SQLModel calls Account() with no arguments when it validates request data,
+        # then fills in the attributes itself
+        if username is not None:
+            kwargs["username"] = username
+        if email is not None:
+            kwargs["email"] = email
+        # Generate the password hash from the plain text password if one is provided
+        # (password_hash can still be passed in directly, which the existing tests do)
+        if password is not None:
+            kwargs["password_hash"] = password_hasher.hash(password)
+        super().__init__(**kwargs)
+
     @property
     def reviews_created(self) -> list["Review"]:
         return [
@@ -67,8 +83,16 @@ class Account(SQLModel, table=True):
         return self
 
     def addFavoriteCourse(self, course: "Course") -> None:
-        if course not in self.favorite_courses:
-            self.favorite_courses.append(course)
+        #save
+        with Session(engine) as session:
+            statement = select(Account).where(Account.id==self.id)
+            results = session.exec(statement)
+            res = results.one()
+            res.favorite_courses.append(course)
+            session.add(res)
+            session.commit()	
+        #if course not in self.favorite_courses:
+        #    self.favorite_courses.append(course)
 
     def removeFavoriteCourse(self, course: "Course") -> None:
         if course in self.favorite_courses:
@@ -76,7 +100,6 @@ class Account(SQLModel, table=True):
 
     def likeReview(self, review: "Review") -> None:
         self.removeDislikedReview(review)
-
         if review not in self.liked_reviews:
             self.liked_reviews.append(review)
 
@@ -86,7 +109,6 @@ class Account(SQLModel, table=True):
 
     def dislikeReview(self, review: "Review") -> None:
         self.removeLikedReview(review)
-
         if review not in self.disliked_reviews:
             self.disliked_reviews.append(review)
 
@@ -122,7 +144,12 @@ class Account(SQLModel, table=True):
         return self.created_at
 
     def getFavoriteCourses(self):
-        return self.favorite_courses
+        with Session(engine) as session:
+            statement = select(Account).where(Account.id==self.id)
+            results = session.exec(statement)
+            res = results.one()
+            return res.favorite_courses
+        #return self.favorite_courses
 
     def validatePassword(self, password: str) -> bool:
         try:

@@ -1,7 +1,7 @@
 from collections.abc import Callable
 from typing import TypeVar
 
-from sqlmodel import Session, SQLModel, select
+from sqlmodel import Session, SQLModel, select, or_, col
 
 from src.database import engine
 from src.models.account import Account
@@ -13,20 +13,52 @@ Related = TypeVar("Related", bound=SQLModel)
 
 
 class AccountOps:
-    def createAccount(self, account: Account) -> None:
+    def createAccount(self, username: str, password: str, email: str) -> bool:
+        # Prepare statement for searching for the username and email in the existing accounts
+        statement = select(Account).where(
+            or_(
+                col(Account.username) == username,
+                col(Account.email) == email,
+            )
+        )
+
         with Session(engine, expire_on_commit=False) as session:
+            # Return false if any matches were found for provided username and email
+            existing_account = session.exec(statement).first()
+            if existing_account:
+                return False
+
+            # Create new account object, the constructor generates the password hash
+            account = Account(username, password, email)
+
+            # Add the newly created account to the database
+            # Again, the password is already hashed before this point in the constructor
             session.add(account)
             session.commit()
 
-    def deleteAccount(self, account: Account) -> None:
+        return True
+
+    def deleteAccount(self, username: str, password: str) -> bool:
         with Session(engine) as session:
-            saved_account = self._get_saved(
-                session,
-                Account,
-                account.id,
-            )
+            # Return false if the username doesn't exist
+            saved_account = self._get_by_username(session, username)
+            if saved_account is None:
+                return False
+
+            # Return false if the password doesn't match the existing account's password hash
+            if not saved_account.validatePassword(password):
+                return False
+
+            # Remove the reviews created by the account (cascading delete)
+            # Favorite courses, likes, and dislikes are removed from the link tables automatically
+            for details in list(saved_account.review_details_created):
+                self._delete_review(session, details)
+
+            # Remove the account from the database
             session.delete(saved_account)
             session.commit()
+
+        return True
 
     def getAccountByID(self, id: int) -> Account | None:
         with Session(engine) as session:
@@ -46,34 +78,81 @@ class AccountOps:
 
     def updateAccount(
         self,
-        account: Account,
         username: str,
-        password: str,
-    ) -> Account:
-        with Session(engine, expire_on_commit=False) as session:
-            saved_account = self._get_saved(
-                session,
-                Account,
-                account.id,
-            )
+        old_password: str,
+        new_password: str,
+        email: str,
+    ) -> bool:
+        with Session(engine) as session:
+            # Return false if the username doesn't exist
+            saved_account = self._get_by_username(session, username)
+            if saved_account is None:
+                return False
 
-            saved_account.updateInformation(username, password)
+            # Return false if the old password doesn't match the existing account's password hash
+            if not saved_account.validatePassword(old_password):
+                return False
+
+            # Return false if the new email is already used by a different account
+            if email and email != saved_account.email:
+                statement = select(Account).where(col(Account.email) == email)
+                if session.exec(statement).first():
+                    return False
+
+            # Generate the new password hash if a new password is provided
+            if new_password:
+                saved_account.updateInformation(saved_account.username, new_password)
+
+            # Update the email if a new email is provided
+            if email:
+                saved_account.email = email
+
+            # Save the updated account
+            session.add(saved_account)
             session.commit()
-            session.refresh(saved_account)
 
-            return saved_account
+        return True
+
+    def login(self, username: str, password: str) -> bool:
+        with Session(engine) as session:
+            # Return false if the username doesn't exist
+            saved_account = self._get_by_username(session, username)
+            if saved_account is None:
+                return False
+
+            # Compare the password to the existing account's password hash
+            return saved_account.validatePassword(password)
+
+    @staticmethod
+    def _get_by_username(
+        session: Session,
+        username: str,
+    ) -> Account | None:
+        statement = select(Account).where(col(Account.username) == username)
+        return session.exec(statement).first()
+
+    @staticmethod
+    def _delete_review(
+        session: Session,
+        details,
+    ) -> None:
+        # The review has to be deleted along with its review details
+        if details.review is not None:
+            session.delete(details.review)
+        session.delete(details)
 
     def addFavoriteCourseToAccount(
         self,
         account: Account,
         course: Course,
     ) -> None:
-        self._change_relationship(
-            account,
-            Course,
-            course.id,
-            Account.addFavoriteCourse,
-        )
+        account.addFavoriteCourse(course)
+        #self._change_relationship(
+        #    account,
+        #    Course,
+        #    course.id,
+        #    Account.addFavoriteCourse,
+        #)
 
     def removeFavoriteCourseFromAccount(
         self,
@@ -159,7 +238,7 @@ class AccountOps:
             Account.removeReviewCreated,
         )
 
-    def getFavoriteCourses(
+    def getFavoriteCoursesForAccount(
         self,
         account: Account
     ) -> list[Course]:
@@ -173,11 +252,8 @@ class AccountOps:
         change: Callable[[Account, Related], None],
     ) -> None:
         with Session(engine) as session:
-            saved_account = self._get_saved(
-                session,
-                Account,
-                account.id,
-            )
+            saved_account = self._lock_account(session, account.id)
+
             related = self._get_saved(
                 session,
                 model,
@@ -199,5 +275,24 @@ class AccountOps:
             raise ValueError(
                 f"{model.__name__} must already be saved."
             )
-
         return record
+    def replaceFavoriteCoursesForAccount(
+        self, account: Account, courses: list[Course]
+    ) -> bool:
+        with Session(engine) as session:
+            saved_account = self._lock_account(session, account.id)
+            saved_courses = [
+                self._get_saved(session, Course, course.id)
+                for course in courses
+            ]
+            saved_account.favorite_courses = saved_courses
+            session.commit()
+            return True
+
+    @staticmethod
+    def _lock_account(session: Session, account_id: int | None) -> Account:
+        statement = select(Account).where(Account.id == account_id).with_for_update()
+        account = session.exec(statement).first()
+        if account is None:
+            raise ValueError("Account must already be saved.")
+        return account
