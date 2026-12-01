@@ -314,22 +314,25 @@ def test_get_accounts():
 	account2_id = a2.id
 
 	try:
-		accounts1 = account_ops.getAccounts("test_account1", "test1@test.com") #method to test
-		accounts2 = account_ops.getAccounts("test_account2", "test2@test.com") #method to test
-		mixed_accounts = account_ops.getAccounts("test_account1", "test2@test.com") #method to test
+		all_accounts = account_ops.getAccounts() #method to test
+		username_accounts = account_ops.getAccounts(username="test_account1") #method to test
+		email_accounts = account_ops.getAccounts(email="test2@test.com") #method to test
+		both_accounts = account_ops.getAccounts("test_account1", "test2@test.com") #method to test
 	except Exception:
 		assert False
 
-	#check that we got the accounts that match both the username and the email
-	if len(accounts1) != 1:
+	#check that the filters returned the correct accounts
+	if len(all_accounts) != 2:
 		assert False
-	if accounts1[0].id != account1_id:
+	if len(username_accounts) != 1:
 		assert False
-	if len(accounts2) != 1:
+	if username_accounts[0].id != account1_id:
 		assert False
-	if accounts2[0].id != account2_id:
+	if len(email_accounts) != 1:
 		assert False
-	if len(mixed_accounts) != 0:
+	if email_accounts[0].id != account2_id:
+		assert False
+	if len(both_accounts) != 0:
 		assert False #no account has both that username and that email
 
 	#cleanup
