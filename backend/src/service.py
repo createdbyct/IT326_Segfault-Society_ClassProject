@@ -149,3 +149,85 @@ class Service():
 				detail="Account does not exist",
 			)
 		return self.account_ops.getFavoriteCoursesForAccount(account)
+
+	def update_favorite_class(self, account_id: int, course_ids: list[int]) -> bool:
+		if len(course_ids) != len(set(course_ids)):
+			raise HTTPException(status_code=400, detail="Course IDs must be unique")
+
+		account = self._get_account(account_id)
+		courses = [self._get_course(course_id) for course_id in course_ids]
+		return self.account_ops.replaceFavoriteCoursesForAccount(account, courses)
+
+	def remove_course_from_favorite_list(self, account_id: int, course_id: int) -> bool:
+		account = self._get_account(account_id)
+		course = self._get_course(course_id)
+		self.account_ops.removeFavoriteCourseFromAccount(account, course)
+		return True
+
+	def like_review(self, account_id: int, review_id: int) -> bool:
+		account = self._get_account(account_id)
+		review = self._get_review(review_id)
+		self.account_ops.likeReviewForAccount(account, review)
+		return True
+
+	def dislike_review(self, account_id: int, review_id: int) -> bool:
+		account = self._get_account(account_id)
+		review = self._get_review(review_id)
+		self.account_ops.dislikeReviewForAccount(account, review)
+		return True
+
+	def get_top_rated_classes(self) -> list[Course]:
+		courses = self.course_ops.get_courses("", None)
+		rated_courses = [course for course in courses if course.reviews]
+		rated_courses.sort(key=lambda course: (-course.rating, course.id))
+		return rated_courses[:10]
+
+	def get_bottom_rated_classes(self) -> list[Course]:
+		courses = self.course_ops.get_courses("", None)
+		rated_courses = [course for course in courses if course.reviews]
+		rated_courses.sort(key=lambda course: (course.rating, course.id))
+		return rated_courses[:10]
+
+	def delete_class(self, course_id: int) -> bool:
+		course = self._get_course(course_id)
+		self.course_ops.delete_course(course)
+		return True
+
+	def update_class(self, course_id: int, code: str, university: str) -> bool:
+		code = code.strip()
+		if not 3 <= len(code) <= 10:
+			raise HTTPException(
+				status_code=400, detail="Code must be between 3 to 10 characters"
+			)
+
+		course = self._get_course(course_id)
+		university_record = self.university_ops.getUniversityByName(university.strip())
+		if university_record is None:
+			raise HTTPException(status_code=400, detail="University does not exist")
+
+		for existing in self.course_ops.get_courses(code, university_record):
+			if existing.id != course_id and existing.code == code:
+				raise HTTPException(
+					status_code=400, detail="Course code already exists at this university"
+				)
+
+		self.course_ops.update_course_details(course, code, university_record)
+		return True
+
+	def _get_account(self, account_id: int) -> Account:
+		account = self.account_ops.getAccountByID(account_id)
+		if account is None:
+			raise HTTPException(status_code=400, detail="Account does not exist")
+		return account
+
+	def _get_course(self, course_id: int) -> Course:
+		course = self.course_ops.get_course_by_id(course_id)
+		if course is None:
+			raise HTTPException(status_code=400, detail="Class does not exist")
+		return course
+
+	def _get_review(self, review_id: int) -> Review:
+		review = self.review_ops.get_review_by_id(review_id)
+		if review is None:
+			raise HTTPException(status_code=400, detail="Review does not exist")
+		return review
