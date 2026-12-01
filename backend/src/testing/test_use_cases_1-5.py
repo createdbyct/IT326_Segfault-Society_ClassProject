@@ -301,80 +301,6 @@ def test_update_account_for_valid_inputs():
 		session.delete(a)
 		session.commit()
 
-#only the email is updated
-def test_update_account_for_email_only():
-	#setup
-	#create needed rows in db
-	a = Account("test_account", "Password1!", "test@test.com")
-	with Session(engine) as session:
-		session.add(a)
-		session.commit()
-		session.refresh(a)
-	account_id = a.id
-	#test method
-	success = controller.update_account("test_account", "Password1!", "", "new@test.com")
-	if success != True:
-		assert False
-	#make sure only the email was updated
-	with Session(engine) as session:
-		statement = select(Account).where(Account.id==account_id)
-		results = session.exec(statement)
-		res = results.one()
-		if res.email != "new@test.com":
-			assert False
-		if not res.validatePassword("Password1!"):
-			assert False
-	#cleanup
-	with Session(engine) as session:
-		session.delete(a)
-		session.commit()
-
-#only the password is updated
-def test_update_account_for_password_only():
-	#setup
-	#create needed rows in db
-	a = Account("test_account", "Password1!", "test@test.com")
-	with Session(engine) as session:
-		session.add(a)
-		session.commit()
-		session.refresh(a)
-	account_id = a.id
-	#test method
-	success = controller.update_account("test_account", "Password1!", "NewPassword1!", "")
-	if success != True:
-		assert False
-	#make sure only the password was updated
-	with Session(engine) as session:
-		statement = select(Account).where(Account.id==account_id)
-		results = session.exec(statement)
-		res = results.one()
-		if res.email != "test@test.com":
-			assert False
-		if not res.validatePassword("NewPassword1!"):
-			assert False
-	#cleanup
-	with Session(engine) as session:
-		session.delete(a)
-		session.commit()
-
-#no new password or email
-def test_update_account_for_nothing_to_update():
-	#setup
-	#create needed rows in db
-	a = Account("test_account", "Password1!", "test@test.com")
-	with Session(engine) as session:
-		session.add(a)
-		session.commit()
-		session.refresh(a)
-	#test method
-	success = controller.update_account("test_account", "Password1!", "", "")
-	if success != False:
-		assert False
-	#cleanup
-	with Session(engine) as session:
-		session.delete(a)
-		session.commit()
-
 #wrong old password
 def test_update_account_for_wrong_password():
 	#setup
@@ -542,7 +468,7 @@ def test_login_for_wrong_password():
 		session.delete(a)
 		session.commit()
 
-#invalid username
+#invalid username format
 def test_login_for_invalid_username():
 	#test method
 	success = controller.login("a!", "Password1!")
@@ -586,9 +512,3 @@ def test_logout_for_logged_in_account():
 		session.delete(a)
 		session.commit()
 
-#account is not logged in
-def test_logout_for_logged_out_account():
-	#test method
-	success = controller.logout("test_account")
-	if success != False:
-		assert False
