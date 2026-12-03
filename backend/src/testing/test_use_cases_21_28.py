@@ -1,4 +1,5 @@
 import os
+import tempfile
 from pathlib import Path
 from uuid import uuid4
 
@@ -15,15 +16,16 @@ from src.models.account import Account
 from src.models.course import Course
 from src.models.university import University
 
-TEST_DATABASE_PREFIX = (Path(os.environ["TEMP"]) / "it326-").as_posix()
+TEST_DATABASE_PREFIX = (Path(os.environ.get("TEMP") or tempfile.gettempdir()) / "it326-").as_posix()
 
 @pytest.fixture(autouse=True)
 def reset_test_database():
     database = engine.url.database or ""
-    if engine.url.get_backend_name() != "sqlite" or not database.startswith(
-        TEST_DATABASE_PREFIX
-    ):
-        pytest.fail("Run these tests with the temporary SQLite PowerShell block.")
+    # These tests wipe every table, so only run them on a throwaway database:
+    # a temporary SQLite file, or the Neon test branch when ./test.sh --neon sets IT326_TEST_DATABASE=1.
+    on_temp_sqlite = engine.url.get_backend_name() == "sqlite" and database.startswith(TEST_DATABASE_PREFIX)
+    if not on_temp_sqlite and os.environ.get("IT326_TEST_DATABASE") != "1":
+        pytest.fail("These tests wipe the database. Run them with ./test.sh (or .\\test.ps1 on Windows).")
 
     SQLModel.metadata.drop_all(engine)
     SQLModel.metadata.create_all(engine)
