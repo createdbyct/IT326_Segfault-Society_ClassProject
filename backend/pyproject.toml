@@ -10,6 +10,7 @@ dependencies = [
     "python-dotenv>=1.2.4",
     "psycopg2-binary>=2.9.13",
     "pwdlib[argon2]>=0.3.1",
+    "pytest>=9.2.0"
 ]
 
 [tool.uv]

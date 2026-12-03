@@ -70,6 +70,27 @@ class Service():
 		# Pass the validated parameters to account_ops and return
 		return self.account_ops.login(username, password)
 
+	def get_review(self, review_id: int) -> Review:
+		review = self.review_ops.get_review_by_id(review_id)
+		if review is None:
+			raise HTTPException(status_code=400, detail="Review does not exist")
+		return review
+
+	def get_course(self, course_id: int) -> Course:
+		course = self.course_ops.get_course_by_id(course_id)
+		if course is None:
+			raise HTTPException(status_code=400, detail="Class does not exist")
+		return course
+
+
+
+
+
+
+
+
+
+
 	def update_class_review(self, review_id: int, rating: float, comment: str):
 		if rating < 0 or rating > 5:
 			raise HTTPException(
@@ -205,20 +226,12 @@ class Service():
 		self.course_ops.update_course_details(course, code, university_record)
 		return True
 
-	def _get_account(self, account_id: int) -> Account:
+	def get_account(self, account_id: int) -> Account:
 		account = self.account_ops.getAccountByID(account_id)
 		if account is None:
 			raise HTTPException(status_code=400, detail="Account does not exist")
 		return account
 
-	def _get_course(self, course_id: int) -> Course:
-		course = self.course_ops.get_course_by_id(course_id)
-		if course is None:
-			raise HTTPException(status_code=400, detail="Class does not exist")
-		return course
 
-	def _get_review(self, review_id: int) -> Review:
-		review = self.review_ops.get_review_by_id(review_id)
-		if review is None:
-			raise HTTPException(status_code=400, detail="Review does not exist")
-		return review
+
+

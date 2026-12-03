@@ -42,6 +42,17 @@ class Controller():
 	def delete_review(self, review_id: int):
 		self.service.delete_review(review_id)
 
+	def get_reviews(self, course_id: int, grade: str = None, semester: str = None, year: str = None,
+			textbook: bool = None, attendance: bool = None, professor: str = None, rating: float = None):
+		return self.service.get_reviews(course_id, grade, semester, year, textbook, attendance, professor, rating)
+
+	def get_courses(self, code: str, university: str = None):
+		return self.service.get_courses(code, university)
+
+	def get_course(self, course_id: int):
+		return self.service.get_course(course_id)
+
+
 	def create_course(self, code: str, university: str):
 		return self.service.create_course(code, university)
 
@@ -71,6 +82,13 @@ class Controller():
 
 	def delete_class(self, course_id: int) -> bool:
 		return self.service.delete_class(course_id)
+
 	def update_class(self, course_id: int, code: str, university: str) -> bool:
 		return self.service.update_class(course_id, code, university)
-		return self.service.update_class(course_id, code, university)
+
+
+
+
+
+
+
