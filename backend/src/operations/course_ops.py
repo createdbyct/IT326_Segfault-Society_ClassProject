@@ -7,6 +7,7 @@ from src.models.review_details import ReviewDetails
 from src.models.review import Review
 from src.models.account import Account
 from src.models.review import Review
+from sqlalchemy.orm import selectinload
 
 # Operations for a Course at a university
 class CourseOps:
@@ -30,7 +31,7 @@ class CourseOps:
 
     def get_courses(self, s: str, university: University) -> List[Course]:
         with Session(engine) as session:
-            statement = select(Course)
+            statement = select(Course).options(selectinload(Course.reviews))
             if s:
                 statement = statement.where(Course.code.ilike(f"%{s}%"))
             if university is not None:

@@ -9,6 +9,19 @@ class Controller():
 
     def delete_review(self, review_id: int):
         return self.service.delete_review(review_id)
+	def get_reviews(self, course_id: int, grade: str = None, semester: str = None, year: str = None,
+			textbook: bool = None, attendance: bool = None, professor: str = None, rating: float = None):
+		return self.service.get_reviews(course_id, grade, semester, year, textbook, attendance, professor, rating)
+
+	def get_courses(self, code: str, university: str = None):
+		return self.service.get_courses(code, university)
+
+	def get_course(self, course_id: int):
+		return self.service.get_course(course_id)
+
+
+	def create_course(self, code: str, university: str):
+		return self.service.create_course(code, university)
 
     def create_course(self, code: str, university: str):
         return self.service.create_course(code, university)
@@ -61,3 +74,36 @@ class Controller():
     # Sort class reviews by likes
     def get_reviews_ordered_by_likes(self, course_id: int):
         return self.service.get_reviews_ordered_by_likes(course_id)
+	def get_favorite_courses(self, account_id: int):
+		return self.service.get_favorite_courses(account_id)
+
+	def update_favorite_class(self, account_id: int, course_ids: list[int]) -> bool:
+		return self.service.update_favorite_class(account_id, course_ids)
+
+	def remove_course_from_favorite_list(self, account_id: int, course_id: int) -> bool:
+		return self.service.remove_course_from_favorite_list(account_id, course_id)
+
+	def like_review(self, account_id: int, review_id: int) -> bool:
+		return self.service.like_review(account_id, review_id)
+
+	def dislike_review(self, account_id: int, review_id: int) -> bool:
+		return self.service.dislike_review(account_id, review_id)
+
+	def get_top_rated_classes(self):
+		return self.service.get_top_rated_classes()
+
+	def get_bottom_rated_classes(self):
+		return self.service.get_bottom_rated_classes()
+
+	def delete_class(self, course_id: int) -> bool:
+		return self.service.delete_class(course_id)
+
+	def update_class(self, course_id: int, code: str, university: str) -> bool:
+		return self.service.update_class(course_id, code, university)
+
+
+
+
+
+
+
