@@ -13,15 +13,11 @@ from src.models.link_tables import FavoriteCourse
 from src.models.link_tables import ReviewLike
 from src.models.link_tables import ReviewDislike
 from src.operations.account_ops import AccountOps
-from src.testing.test_use_cases_21_28 import reviewed_courses
 
 account_ops = AccountOps()
 
 def test_create_account():
-	try:
-		success = account_ops.createAccount("test_account", "Password1!", "test@test.com") #method to test
-	except Exception:
-		assert False
+	success = account_ops.createAccount("test_account", "Password1!", "test@test.com") #method to test
 
 	if success != True:
 		assert False
@@ -50,10 +46,7 @@ def test_create_account_for_existing_username():
 		session.commit()
 		session.refresh(a)
 
-	try:
-		success = account_ops.createAccount("test_account", "Password1!", "other@test.com") #method to test
-	except Exception:
-		assert False
+	success = account_ops.createAccount("test_account", "Password1!", "other@test.com") #method to test
 
 	if success != False:
 		assert False
@@ -82,10 +75,7 @@ def test_create_account_for_existing_email():
 		session.commit()
 		session.refresh(a)
 
-	try:
-		success = account_ops.createAccount("other_account", "Password1!", "test@test.com") #method to test
-	except Exception:
-		assert False
+	success = account_ops.createAccount("other_account", "Password1!", "test@test.com") #method to test
 
 	if success != False:
 		assert False
@@ -116,10 +106,7 @@ def test_delete_account():
 		session.refresh(a)
 	account_id = a.id
 
-	try:
-		success = account_ops.deleteAccount("test_account", "Password1!") #method to test
-	except Exception:
-		assert False
+	success = account_ops.deleteAccount(a) #method to test
 
 	if success != True:
 		assert False
@@ -131,41 +118,12 @@ def test_delete_account():
 		if results.first() is not None:
 			assert False
 
-def test_delete_account_for_wrong_password():
+def test_delete_account_for_invalid_account():
 	#setup
-	#create needed rows in db
+	#account that was never added to the database
 	a = Account("test_account", "Password1!", "test@test.com")
-	with Session(engine) as session:
-		session.add(a)
-		session.commit()
-		session.refresh(a)
-	account_id = a.id
 
-	try:
-		success = account_ops.deleteAccount("test_account", "WrongPassword1!") #method to test
-	except Exception:
-		assert False
-
-	if success != False:
-		assert False
-
-	#make sure the account was not deleted
-	with Session(engine) as session:
-		statement = select(Account).where(Account.id==account_id)
-		results = session.exec(statement)
-		if results.first() is None:
-			assert False
-
-	#cleanup
-	with Session(engine) as session:
-		session.delete(a)
-		session.commit()
-
-def test_delete_account_for_invalid_username():
-	try:
-		success = account_ops.deleteAccount("test_account", "Password1!") #method to test
-	except Exception:
-		assert False
+	success = account_ops.deleteAccount(a) #method to test
 
 	if success != False:
 		assert False
@@ -180,10 +138,7 @@ def test_get_account_by_id():
 		session.refresh(a)
 	account_id = a.id
 
-	try:
-		account = account_ops.getAccountByID(account_id) #method to test
-	except Exception:
-		assert False
+	account = account_ops.getAccountByID(account_id) #method to test
 
 	#make sure we can access attributes in the account
 	if account is None:
@@ -201,10 +156,7 @@ def test_get_account_by_id():
 		session.commit()
 
 def test_get_account_by_id_for_invalid_id():
-	try:
-		account = account_ops.getAccountByID(-1) #method to test
-	except Exception:
-		assert False
+	account = account_ops.getAccountByID(-1) #method to test
 
 	if account is not None:
 		assert False
@@ -219,10 +171,7 @@ def test_update_account():
 		session.refresh(a)
 	account_id = a.id
 
-	try:
-		success = account_ops.updateAccount("test_account", "Password1!", "NewPassword1!", "new@test.com") #method to test
-	except Exception:
-		assert False
+	success = account_ops.updateAccount("test_account", "Password1!", "NewPassword1!", "new@test.com") #method to test
 
 	if success != True:
 		assert False
@@ -256,10 +205,7 @@ def test_update_account_for_wrong_password():
 		session.refresh(a)
 	account_id = a.id
 
-	try:
-		success = account_ops.updateAccount("test_account", "WrongPassword1!", "NewPassword1!", "new@test.com") #method to test
-	except Exception:
-		assert False
+	success = account_ops.updateAccount("test_account", "WrongPassword1!", "NewPassword1!", "new@test.com") #method to test
 
 	if success != False:
 		assert False
@@ -291,10 +237,7 @@ def test_update_account_for_existing_email():
 		session.refresh(a)
 	account_id = a.id
 
-	try:
-		success = account_ops.updateAccount("test_account", "Password1!", None, "other@test.com") #method to test
-	except Exception:
-		assert False
+	success = account_ops.updateAccount("test_account", "Password1!", None, "other@test.com") #method to test
 
 	if success != False:
 		assert False
@@ -314,10 +257,7 @@ def test_update_account_for_existing_email():
 		session.commit()
 
 def test_update_account_for_invalid_username():
-	try:
-		success = account_ops.updateAccount("test_account", "Password1!", "NewPassword1!", "new@test.com") #method to test
-	except Exception:
-		assert False
+	success = account_ops.updateAccount("test_account", "Password1!", "NewPassword1!", "new@test.com") #method to test
 
 	if success != False:
 		assert False
@@ -331,10 +271,7 @@ def test_login():
 		session.commit()
 		session.refresh(a)
 
-	try:
-		success = account_ops.login("test_account", "Password1!") #method to test
-	except Exception:
-		assert False
+	success = account_ops.login("test_account", "Password1!") #method to test
 
 	if success != True:
 		assert False
@@ -353,10 +290,7 @@ def test_login_for_wrong_password():
 		session.commit()
 		session.refresh(a)
 
-	try:
-		success = account_ops.login("test_account", "WrongPassword1!") #method to test
-	except Exception:
-		assert False
+	success = account_ops.login("test_account", "WrongPassword1!") #method to test
 
 	if success != False:
 		assert False
@@ -367,10 +301,7 @@ def test_login_for_wrong_password():
 		session.commit()
 
 def test_login_for_invalid_username():
-	try:
-		success = account_ops.login("test_account", "Password1!") #method to test
-	except Exception:
-		assert False
+	success = account_ops.login("test_account", "Password1!") #method to test
 
 	if success != False:
 		assert False
@@ -391,10 +322,7 @@ def test_add_favorite_course_to_account():
 	account_id = a.id
 	course_id = c.id
 
-	try:
-		account_ops.addFavoriteCourseToAccount(a, c) #method to test
-	except Exception:
-		assert False
+	account_ops.addFavoriteCourseToAccount(a, c) #method to test
 
 	#make sure the favorite has been added
 	with Session(engine) as session:
@@ -484,7 +412,7 @@ def test_get_account_by_id_and_delete_account():
     assert saved.email == account.email
     assert ops.getAccountByID(-1) is None
 
-    assert ops.deleteAccount(saved.username, "TestPassword1!")
+    assert ops.deleteAccount(saved)
     assert ops.getAccountByID(account_id) is None
 
 

@@ -1,123 +1,121 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { classes, meta } from '../api/index.js';
-import { Button, ScoreRuler, Tag } from '../components/rmc/index.jsx';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { classes, universities } from '../api/index.js';
+import { Button, ScoreRuler } from '../components/rmc/index.jsx';
+import { ErrorState, Loading } from '../components/States.jsx';
+import { useAuth } from '../auth/AuthContext.jsx';
 import { useToast } from '../lib/toast.jsx';
-import { useApi, useTitle } from '../lib/useApi.js';
+import { useDebounced, useTitle } from '../lib/useApi.js';
 
-const TERMS = ['Fall', 'Spring', 'Summer', 'Online'];
-
+/** /classes/new: POST /classes. /classes/:id/edit: PUT /classes/:id (only for the account that added it).
+ *  Both take { code, name, university }; the university has to exist already (or can be added here). */
 export default function AddClass() {
-  useTitle('Add a class');
+  const { id: editId } = useParams();
+  useTitle(editId ? 'Edit class' : 'Add a class');
   const nav = useNavigate();
   const toast = useToast();
-  const depts = useApi(() => meta.departments(), []);
-  const [f, setF] = useState({ department: '', prefix: '', number: '', title: '', credits: '3', prereqs: '', instructors: [], terms: ['Fall', 'Spring'], description: '', catalogUrl: '' });
-  const [instructor, setInstructor] = useState('');
+  const { user } = useAuth();
+  const [f, setF] = useState({ code: '', name: '', university: '' });
+  const [loadState, setLoadState] = useState(editId ? 'loading' : 'ready');   // edit: fill the form from the class first
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
-  const [similar, setSimilar] = useState([]);
+  const [existing, setExisting] = useState([]);
+  const [missingUni, setMissingUni] = useState(false);
 
-  const set = (k, v) => { setF((x) => ({ ...x, [k]: v })); setErrors((e) => ({ ...e, [k]: undefined })); };
-  const code = `${f.prefix.trim().toUpperCase()} ${f.number.trim()}`.trim();
+  const set = (k, v) => { setF((x) => ({ ...x, [k]: v })); setErrors((e) => ({ ...e, [k]: undefined, form: undefined })); setMissingUni(false); };
+  const code = f.code.trim().toUpperCase();
 
   useEffect(() => {
-    if (!f.prefix || !f.number) { setSimilar([]); return undefined; }
-    const t = setTimeout(() => { classes.similar({ code, title: f.title }).then(setSimilar).catch(() => setSimilar([])); }, 300);
-    return () => clearTimeout(t);
-  }, [code, f.prefix, f.number, f.title]);
+    if (!editId) return;
+    classes.get(editId).then((c) => {
+      if (c.createdBy !== user?.id) { setLoadState({ message: 'Only the person who added this class can edit it.' }); return; }
+      setF({ code: c.code, name: c.name || '', university: c.university || '' });
+      setLoadState('ready');
+    }).catch((e) => setLoadState(e));
+  }, [editId, user]);
 
-  const addInstructor = () => {
-    const n = instructor.trim();
-    if (n && !f.instructors.includes(n)) set('instructors', [...f.instructors, n]);
-    setInstructor('');
-  };
+  // "Is it already here?": the same search the Find a class page uses (not when editing).
+  const typed = useDebounced(code, 300);
+  useEffect(() => {
+    if (editId || typed.length < 2) { setExisting([]); return undefined; }
+    let live = true;
+    classes.search({ code: typed, university: f.university.trim() || undefined }).then((l) => { if (live) setExisting(l.slice(0, 6)); }).catch(() => setExisting([]));
+    return () => { live = false; };
+  }, [typed, f.university, editId]);
 
-  const submit = async (e) => {
-    e.preventDefault();
+  // alsoUniversity: add the typed university first (POST /universities), after the backend said it doesn't exist
+  const submit = async (e, alsoUniversity = false) => {
+    e?.preventDefault();
     const errs = {};
-    if (!f.department) errs.department = 'Pick a department.';
-    if (!f.prefix.trim()) errs.prefix = 'Add the prefix.';
-    if (!/^\d{2,4}[A-Za-z]?$/.test(f.number.trim())) errs.number = 'Use the catalog number, like 351.';
-    if (!f.title.trim()) errs.title = 'Add the course title.';
+    if (code.length < 3 || code.length > 10) errs.code = 'Use the course code, 3 to 10 characters (like IT326).';
+    if (f.name.trim().length < 3 || f.name.trim().length > 100) errs.name = 'Add the class name, 3 to 100 characters (like Software Engineering).';
+    if (!f.university.trim()) errs.university = 'Type the university name.';
     setErrors(errs);
     if (Object.keys(errs).length) return;
     setBusy(true);
     try {
-      const created = await classes.create({ ...f, prefix: f.prefix.trim().toUpperCase(), number: f.number.trim(), title: f.title.trim(), credits: Number(f.credits),
-        prereqs: f.prereqs.split(',').map((s) => s.trim()).filter(Boolean), instructors: instructor.trim() ? [...f.instructors, instructor.trim()] : f.instructors });
-      toast(`${created.code} added. Score it while it's fresh.`);
-      nav(`/classes/${created.id}`);
+      if (alsoUniversity) await universities.create({ name: f.university.trim() });
+      const body = { code, name: f.name.trim(), university: f.university.trim() };
+      if (editId) {
+        await classes.update(editId, body);
+        toast(`${code} saved`);
+        nav(`/classes/${editId}`);
+      } else {
+        const created = await classes.create(body);
+        toast(`${code} added. Score it while it's fresh.`);
+        nav(`/classes/${created.id}`);
+      }
     } catch (err) {
-      if (err.details?.field) setErrors({ [err.details.field]: err.message }); else toast(err.message);
+      setErrors({ form: err.message });
+      setMissingUni(err.message === 'University does not exist');
     } finally { setBusy(false); }
   };
 
   const Err = ({ k }) => (errors[k] ? <span className="err" role="alert">{errors[k]}</span> : null);
+  if (loadState === 'loading') return <main id="main" className="page rmc-fade"><Loading rows={2} height={160} /></main>;
+  if (loadState !== 'ready') return <main id="main" className="page rmc-fade"><ErrorState error={loadState} /></main>;
 
   return (
     <main id="main" className="page rmc-fade">
-      <div className="rmc-label eyebrow">Contribute · Midstate University</div>
-      <h1 className="h-xl">Add a class</h1>
-      <p className="lede">Can't find your class? Add it once and every student after you can score it.</p>
+      <div className="rmc-label eyebrow">{editId ? <Link to={`/classes/${editId}`}>Back to the class</Link> : 'Contribute'}</div>
+      <h1 className="h-xl">{editId ? 'Edit class' : 'Add a class'}</h1>
+      <p className="lede">{editId ? 'Fix the code, name or university. Reviews stay with the class.' : "Can't find your class? Add it once and every student after you can score it."}</p>
 
       <div className="split-aside" style={{ marginTop: 32, gap: 32 }}>
         <form className="panel rmc-guides stack" style={{ padding: 28, gap: 22 }} onSubmit={submit} noValidate>
-          <div className="grid" style={{ gridTemplateColumns: '1.4fr 0.8fr 1fr' }} data-collapse>
-            <label className="field"><span className="rmc-label">Department</span>
-              <select value={f.department} onChange={(e) => set('department', e.target.value)} aria-invalid={!!errors.department}>
-                <option value="">Choose…</option>{(depts.data || []).map((d) => <option key={d}>{d}</option>)}
-              </select><Err k="department" /></label>
-            <label className="field"><span className="rmc-label">Prefix</span>
-              <input value={f.prefix} onChange={(e) => set('prefix', e.target.value)} placeholder="CS" aria-invalid={!!errors.prefix} autoCapitalize="characters" /><Err k="prefix" /></label>
-            <label className="field"><span className="rmc-label">Course number</span>
-              <input value={f.number} onChange={(e) => set('number', e.target.value)} placeholder="351" inputMode="numeric" aria-invalid={!!errors.number} /><Err k="number" /></label>
-          </div>
-          <label className="field"><span className="rmc-label">Course title</span>
-            <input value={f.title} onChange={(e) => set('title', e.target.value)} placeholder="Computer Networks" aria-invalid={!!errors.title} />
-            {errors.title ? <Err k="title" /> : <span className="hint">Use the title from the course catalog.</span>}</label>
-          <div className="grid" style={{ gridTemplateColumns: '0.6fr 1.4fr' }} data-collapse>
-            <label className="field"><span className="rmc-label">Credits</span>
-              <select value={f.credits} onChange={(e) => set('credits', e.target.value)}>{['1', '2', '3', '4', '5'].map((n) => <option key={n}>{n}</option>)}</select></label>
-            <label className="field"><span className="rmc-label">Prerequisites (optional)</span>
-              <input value={f.prereqs} onChange={(e) => set('prereqs', e.target.value)} placeholder="e.g. CS 240, MATH 145" /></label>
-          </div>
-          <div className="field">
-            <span className="rmc-label">Instructors</span>
-            <div className="row-wrap" style={{ gap: 8 }}>
-              {f.instructors.map((n) => <Tag key={n} selected onToggle={() => set('instructors', f.instructors.filter((x) => x !== n))}>{n} ×</Tag>)}
-              <label className="field" style={{ flex: 1, minWidth: 220 }}><span className="sr-only">Add an instructor</span>
-                <input value={instructor} onChange={(e) => setInstructor(e.target.value)} placeholder="Add an instructor (Last, F.) and press Enter"
-                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addInstructor(); } }} onBlur={addInstructor} /></label>
+          {errors.form ? <p className="err" role="alert" style={{ margin: 0 }}>{errors.form}</p> : null}
+          {missingUni ? (
+            <div className="row-wrap" style={{ gap: 12, alignItems: 'center' }}>
+              <span className="hint">Check the spelling, or add it.</span>
+              <Button variant="outline" size="sm" disabled={busy} onClick={() => submit(null, true)}>{editId ? `Add “${f.university.trim()}” and save` : <>Add “{f.university.trim()}” and this class</>}</Button>
             </div>
-          </div>
-          <div className="field">
-            <span className="rmc-label">Terms offered</span>
-            <div className="row-wrap">
-              {TERMS.map((t) => <Tag key={t} selected={f.terms.includes(t)} onToggle={(on) => set('terms', on ? [...f.terms, t] : f.terms.filter((x) => x !== t))}>{t}</Tag>)}
-            </div>
-          </div>
-          <label className="field"><span className="rmc-label">Short description (optional)</span>
-            <textarea value={f.description} onChange={(e) => set('description', e.target.value)} style={{ minHeight: 130 }} placeholder="What the class covers, in a sentence or two." /></label>
-          <label className="field"><span className="rmc-label">Catalog link (optional)</span>
-            <input type="url" value={f.catalogUrl} onChange={(e) => set('catalogUrl', e.target.value)} placeholder="https://catalog.midstate.edu/…" /></label>
+          ) : null}
+          <label className="field"><span className="rmc-label">Course code</span>
+            <input value={f.code} onChange={(e) => set('code', e.target.value)} placeholder="IT326" aria-invalid={!!errors.code} autoCapitalize="characters" />
+            {errors.code ? <Err k="code" /> : <span className="hint">3 to 10 characters, the way the catalog writes it.</span>}</label>
+          <label className="field"><span className="rmc-label">Class name</span>
+            <input value={f.name} onChange={(e) => set('name', e.target.value)} placeholder="Software Engineering" aria-invalid={!!errors.name} />
+            {errors.name ? <Err k="name" /> : <span className="hint">The title from the course catalog.</span>}</label>
+          <label className="field"><span className="rmc-label">University</span>
+            <input value={f.university} onChange={(e) => set('university', e.target.value)} placeholder="Illinois State University" aria-invalid={!!errors.university} />
+            {errors.university ? <Err k="university" /> : <span className="hint">The full name. If it's not in Rate My Classes yet, you can add it.</span>}</label>
           <div className="form-actions">
-            <span className="hint" style={{ maxWidth: 360 }}>New classes are checked by a moderator, usually within 24 hours. You can score it right away.</span>
+            <span className="hint" style={{ maxWidth: 360 }}>{editId ? 'Only you can edit this class, because you added it.' : 'You can score it right after adding it. Only you will be able to edit or delete it.'}</span>
             <div className="row-wrap" style={{ gap: 12 }}>
-              <Button variant="outline" to="/search">Cancel</Button>
-              <Button type="submit" disabled={busy}>{busy ? 'Adding…' : 'Add class'}</Button>
+              <Button variant="outline" to={editId ? `/classes/${editId}` : '/search'}>Cancel</Button>
+              <Button type="submit" disabled={busy}>{busy ? 'Saving…' : editId ? 'Save changes' : 'Add class'}</Button>
             </div>
           </div>
         </form>
 
         <aside className="stack">
-          {similar.length ? (
+          {existing.length ? (
             <div className="panel panel-tight" style={{ borderColor: 'var(--ruler)' }}>
               <div className="rmc-label eyebrow" style={{ marginBottom: 10 }}>Is it already here?</div>
-              <p style={{ margin: '0 0 12px', fontSize: 15, lineHeight: '22px' }}>These look similar to <strong>{code}</strong>:</p>
-              {similar.map((s) => (
+              <p style={{ margin: '0 0 12px', fontSize: 15, lineHeight: '22px' }}>These match <strong>{typed}</strong>:</p>
+              {existing.map((s) => (
                 <Link key={s.id} to={`/classes/${s.id}`} className="divider-top" style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '10px 0', color: 'var(--text)', textDecoration: 'none' }}>
-                  <span style={{ fontWeight: 700 }}>{s.code}</span><span style={{ font: '500 13px var(--font-mono)', color: 'var(--text-2)', textAlign: 'right' }}>{s.title}</span>
+                  <span><b>{s.code}</b> {s.name}</span><span style={{ font: '500 13px var(--font-mono)', color: 'var(--text-2)', textAlign: 'right' }}>{s.university} →</span>
                 </Link>
               ))}
             </div>
@@ -126,14 +124,13 @@ export default function AddClass() {
             <div className="rmc-label" style={{ marginBottom: 10 }}>Before you add</div>
             <ol style={{ margin: 0, paddingLeft: 20, fontSize: 15, lineHeight: '23px', color: 'var(--text-2)' }}>
               <li>Search first. Cross-listed classes share one page.</li>
-              <li>Use the official course number and title.</li>
-              <li>Add instructors as Last, First initial.</li>
+              <li>Use the official course code.</li>
             </ol>
           </div>
           <div className="panel panel-tight rmc-guides">
             <div className="rmc-label" style={{ marginBottom: 12 }}>Preview</div>
-            <div style={{ fontWeight: 700, fontSize: 34, letterSpacing: '-0.04em', lineHeight: 1 }}>{code || 'CS 000'}</div>
-            <div style={{ fontSize: 16, color: 'var(--text-2)', margin: '4px 0 14px' }}>{f.title || 'Course title'}</div>
+            <div style={{ fontWeight: 700, fontSize: 34, letterSpacing: '-0.04em', lineHeight: 1 }}>{code || 'IT000'}</div>
+            <div style={{ fontSize: 16, color: 'var(--text-2)', margin: '4px 0 14px' }}>{f.name.trim() || 'Class name'}</div>
             <ScoreRuler score={null} size="sm" />
           </div>
         </aside>

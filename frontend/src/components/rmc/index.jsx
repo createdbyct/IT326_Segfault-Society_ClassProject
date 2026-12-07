@@ -153,7 +153,7 @@ export function CourseCard({ code, title, score, department, reviewCount, wouldR
         <span className="rmc-label">Course · {code}</span>
         <span className="rmc-label">{department || ''}</span>
       </div>
-      <div><h3 className="rmc-course-code">{code}</h3><p className="rmc-course-title">{title}</p></div>
+      <div><h3 className="rmc-course-code">{code}</h3>{title ? <p className="rmc-course-title">{title}</p> : null}</div>
       <ScoreRuler score={score} size="sm" caption={reviewCount != null ? `${reviewCount} students` : null} />
       {stats.length ? <StatRow items={stats} /> : null}
       {quote ? <p className="rmc-course-quote">“{withHighlight(quote, highlight)}”</p> : null}
@@ -161,12 +161,12 @@ export function CourseCard({ code, title, score, department, reviewCount, wouldR
     </>
   );
   const cls = cx('rmc-card', 'rmc-guides', 'rmc-course', className);
-  if (to) return <Link to={to} className={cls} aria-label={`${code}, ${title}${score != null ? `, score ${fmt(score)} out of 5` : ''}`}>{body}</Link>;
+  if (to) return <Link to={to} className={cls} aria-label={`${code}${title ? `, ${title}` : ''}${score != null ? `, score ${fmt(score)} out of 5` : ''}`}>{body}</Link>;
   return <article className={cls}>{body}</article>;
 }
 
-/** One student's review. */
-export function ReviewCard({ score, text, highlight, term, instructor, year, tags = [], helpful = 0, helpfulPressed, onHelpful, onReport, className }) {
+/** One student's review. `actions` = buttons for the bottom right (Like, Dislike, Edit, ...). */
+export function ReviewCard({ score, text, highlight, term, instructor, year, tags = [], actions, className }) {
   const meta = [term, instructor, year].filter(Boolean).join(' · ');
   return (
     <article className={cx('rmc-card', 'rmc-review', className)}>
@@ -177,10 +177,7 @@ export function ReviewCard({ score, text, highlight, term, instructor, year, tag
       <p className="rmc-review-text">{withHighlight(text, highlight)}</p>
       <div className="rmc-review-foot">
         <div className="rmc-tags">{tags.map((t) => <Tag key={t}>{t}</Tag>)}</div>
-        <div>
-          <Button variant="text" size="sm" onClick={onHelpful} aria-pressed={!!helpfulPressed}>Helpful · {helpful}</Button>
-          <Button variant="text" size="sm" onClick={onReport}>Report</Button>
-        </div>
+        {actions ? <div>{actions}</div> : null}
       </div>
     </article>
   );

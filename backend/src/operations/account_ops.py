@@ -1,15 +1,11 @@
-from collections.abc import Callable
-from typing import TypeVar
-
-from sqlmodel import Session, SQLModel, select, or_, col
+from sqlmodel import Session, select, or_, col
+from sqlalchemy.orm import selectinload
 
 from src.database import engine
 from src.models.account import Account
 from src.models.course import Course
 from src.models.review import Review
-
-
-Related = TypeVar("Related", bound=SQLModel)
+from src.models.review_details import ReviewDetails
 
 
 class AccountOps:
@@ -38,21 +34,24 @@ class AccountOps:
 
         return True
 
-    def deleteAccount(self, username: str, password: str) -> bool:
+    def deleteAccount(self, account: Account) -> bool:
         with Session(engine) as session:
-            # Return false if the username doesn't exist
-            saved_account = self._get_by_username(session, username)
+            # Return false if the account isn't saved in the database
+            saved_account = session.get(Account, account.id) if account.id is not None else None
             if saved_account is None:
-                return False
-
-            # Return false if the password doesn't match the existing account's password hash
-            if not saved_account.validatePassword(password):
                 return False
 
             # Remove the reviews created by the account (cascading delete)
             # Favorite courses, likes, and dislikes are removed from the link tables automatically
             for details in list(saved_account.review_details_created):
-                self._delete_review(session, details)
+                # The review has to be deleted along with its review details
+                if details.review is not None:
+                    session.delete(details.review)
+                session.delete(details)
+
+            # Classes this account added stay, but no longer belong to anyone
+            for course in session.exec(select(Course).where(Course.created_by_account_id == saved_account.id)).all():
+                course.created_by_account_id = None
 
             # Remove the account from the database
             session.delete(saved_account)
@@ -70,10 +69,10 @@ class AccountOps:
         email: str,
     ) -> list[Account]:
         with Session(engine) as session:
-            statement = select(Account).where(
-                Account.username == username,
-                Account.email == email,
-            )
+            statement = select(Account).where(Account.username == username)
+            # Email is optional: leave it out to search by username only
+            if email is not None:
+                statement = statement.where(Account.email == email)
             return list(session.exec(statement).all())
 
     def updateAccount(
@@ -85,7 +84,8 @@ class AccountOps:
     ) -> bool:
         with Session(engine) as session:
             # Return false if the username doesn't exist
-            saved_account = self._get_by_username(session, username)
+            statement = select(Account).where(col(Account.username) == username)
+            saved_account = session.exec(statement).first()
             if saved_account is None:
                 return False
 
@@ -116,30 +116,13 @@ class AccountOps:
     def login(self, username: str, password: str) -> bool:
         with Session(engine) as session:
             # Return false if the username doesn't exist
-            saved_account = self._get_by_username(session, username)
+            statement = select(Account).where(col(Account.username) == username)
+            saved_account = session.exec(statement).first()
             if saved_account is None:
                 return False
 
             # Compare the password to the existing account's password hash
             return saved_account.validatePassword(password)
-
-    @staticmethod
-    def _get_by_username(
-        session: Session,
-        username: str,
-    ) -> Account | None:
-        statement = select(Account).where(col(Account.username) == username)
-        return session.exec(statement).first()
-
-    @staticmethod
-    def _delete_review(
-        session: Session,
-        details,
-    ) -> None:
-        # The review has to be deleted along with its review details
-        if details.review is not None:
-            session.delete(details.review)
-        session.delete(details)
 
     def addFavoriteCourseToAccount(
         self,
@@ -147,152 +130,201 @@ class AccountOps:
         course: Course,
     ) -> None:
         account.addFavoriteCourse(course)
-        #self._change_relationship(
-        #    account,
-        #    Course,
-        #    course.id,
-        #    Account.addFavoriteCourse,
-        #)
 
+    # Removes a class from the account's favorites
     def removeFavoriteCourseFromAccount(
         self,
         account: Account,
         course: Course,
     ) -> None:
-        self._change_relationship(
-            account,
-            Course,
-            course.id,
-            Account.removeFavoriteCourse,
-        )
+        with Session(engine) as session:
+            # Load (and lock) the saved account so two requests can't change it at once
+            statement = select(Account).where(Account.id == account.id).with_for_update()
+            saved_account = session.exec(statement).first()
+            if saved_account is None:
+                raise ValueError("Account must already be saved.")
 
+            saved_course = session.get(Course, course.id) if course.id is not None else None
+            if saved_course is None:
+                raise ValueError("Course must already be saved.")
+
+            saved_account.removeFavoriteCourse(saved_course)
+            session.commit()
+
+    # Likes a review (removes a dislike first)
     def likeReviewForAccount(
         self,
         account: Account,
         review: Review,
     ) -> None:
-        self._change_relationship(
-            account,
-            Review,
-            review.id,
-            Account.likeReview,
-        )
+        with Session(engine) as session:
+            # Load (and lock) the saved account so two requests can't change it at once
+            statement = select(Account).where(Account.id == account.id).with_for_update()
+            saved_account = session.exec(statement).first()
+            if saved_account is None:
+                raise ValueError("Account must already be saved.")
 
+            saved_review = session.get(Review, review.id) if review.id is not None else None
+            if saved_review is None:
+                raise ValueError("Review must already be saved.")
+
+            saved_account.likeReview(saved_review)
+            session.commit()
+
+    # Removes the account's like from a review
     def removeLikedReviewForAccount(
         self,
         account: Account,
         review: Review,
     ) -> None:
-        self._change_relationship(
-            account,
-            Review,
-            review.id,
-            Account.removeLikedReview,
-        )
+        with Session(engine) as session:
+            # Load (and lock) the saved account so two requests can't change it at once
+            statement = select(Account).where(Account.id == account.id).with_for_update()
+            saved_account = session.exec(statement).first()
+            if saved_account is None:
+                raise ValueError("Account must already be saved.")
 
+            saved_review = session.get(Review, review.id) if review.id is not None else None
+            if saved_review is None:
+                raise ValueError("Review must already be saved.")
+
+            saved_account.removeLikedReview(saved_review)
+            session.commit()
+
+    # Dislikes a review (removes a like first)
     def dislikeReviewForAccount(
         self,
         account: Account,
         review: Review,
     ) -> None:
-        self._change_relationship(
-            account,
-            Review,
-            review.id,
-            Account.dislikeReview,
-        )
+        with Session(engine) as session:
+            # Load (and lock) the saved account so two requests can't change it at once
+            statement = select(Account).where(Account.id == account.id).with_for_update()
+            saved_account = session.exec(statement).first()
+            if saved_account is None:
+                raise ValueError("Account must already be saved.")
 
+            saved_review = session.get(Review, review.id) if review.id is not None else None
+            if saved_review is None:
+                raise ValueError("Review must already be saved.")
+
+            saved_account.dislikeReview(saved_review)
+            session.commit()
+
+    # Removes the account's dislike from a review
     def removeDislikedReviewForAccount(
         self,
         account: Account,
         review: Review,
     ) -> None:
-        self._change_relationship(
-            account,
-            Review,
-            review.id,
-            Account.removeDislikedReview,
-        )
+        with Session(engine) as session:
+            # Load (and lock) the saved account so two requests can't change it at once
+            statement = select(Account).where(Account.id == account.id).with_for_update()
+            saved_account = session.exec(statement).first()
+            if saved_account is None:
+                raise ValueError("Account must already be saved.")
 
+            saved_review = session.get(Review, review.id) if review.id is not None else None
+            if saved_review is None:
+                raise ValueError("Review must already be saved.")
+
+            saved_account.removeDislikedReview(saved_review)
+            session.commit()
+
+    # Records the account as the review's author
     def addReviewCreatedByAccount(
         self,
         account: Account,
         review: Review,
     ) -> None:
-        self._change_relationship(
-            account,
-            Review,
-            review.id,
-            Account.addReviewCreated,
-        )
+        with Session(engine) as session:
+            # Load (and lock) the saved account so two requests can't change it at once
+            statement = select(Account).where(Account.id == account.id).with_for_update()
+            saved_account = session.exec(statement).first()
+            if saved_account is None:
+                raise ValueError("Account must already be saved.")
 
+            saved_review = session.get(Review, review.id) if review.id is not None else None
+            if saved_review is None:
+                raise ValueError("Review must already be saved.")
+
+            saved_account.addReviewCreated(saved_review)
+            session.commit()
+
+    # Removes the account as the review's author
     def removeReviewCreatedByAccount(
         self,
         account: Account,
         review: Review,
     ) -> None:
-        self._change_relationship(
-            account,
-            Review,
-            review.id,
-            Account.removeReviewCreated,
-        )
+        with Session(engine) as session:
+            # Load (and lock) the saved account so two requests can't change it at once
+            statement = select(Account).where(Account.id == account.id).with_for_update()
+            saved_account = session.exec(statement).first()
+            if saved_account is None:
+                raise ValueError("Account must already be saved.")
+
+            saved_review = session.get(Review, review.id) if review.id is not None else None
+            if saved_review is None:
+                raise ValueError("Review must already be saved.")
+
+            saved_account.removeReviewCreated(saved_review)
+            session.commit()
+
+    # The reviews this account wrote (Account.reviews_created), newest first, with each
+    # review's class (and its university) and likes / dislikes loaded for the API
+    def getReviewsCreatedForAccount(self, account: Account) -> list[Review]:
+        with Session(engine) as session:
+            saved_account = session.get(Account, account.id)
+            if saved_account is None:
+                return []
+            ids = [review.id for review in saved_account.reviews_created]
+            if not ids:
+                return []
+            statement = select(Review).where(col(Review.id).in_(ids)).options(
+                selectinload(Review.review_details).selectinload(ReviewDetails.class_reviewed).selectinload(Course.university),
+                selectinload(Review.liked_by),
+                selectinload(Review.disliked_by),
+            )
+            reviews = {review.id: review for review in session.exec(statement).all()}
+            return [reviews[i] for i in sorted(ids, reverse=True) if i in reviews]
 
     def getFavoriteCoursesForAccount(
         self,
         account: Account
     ) -> list[Course]:
-        return account.getFavoriteCourses()
-
-    def _change_relationship(
-        self,
-        account: Account,
-        model: type[Related],
-        related_id: int | None,
-        change: Callable[[Account, Related], None],
-    ) -> None:
+        # Load each class's university and reviews too, so the API can show the university name and review count
         with Session(engine) as session:
-            saved_account = self._lock_account(session, account.id)
-
-            related = self._get_saved(
-                session,
-                model,
-                related_id,
+            saved_account = session.get(Account, account.id)
+            if saved_account is None:
+                return []
+            ids = [course.id for course in saved_account.getFavoriteCourses()]
+            if not ids:
+                return []
+            statement = select(Course).where(col(Course.id).in_(ids)).options(
+                selectinload(Course.university), selectinload(Course.reviews)
             )
+            courses = {course.id: course for course in session.exec(statement).all()}
+            return [courses[i] for i in ids if i in courses]
 
-            change(saved_account, related)
-            session.commit()
-
-    @staticmethod
-    def _get_saved(
-        session: Session,
-        model: type[Related],
-        id: int | None,
-    ) -> Related:
-        record = session.get(model, id) if id is not None else None
-
-        if record is None:
-            raise ValueError(
-                f"{model.__name__} must already be saved."
-            )
-        return record
+    # Replaces the account's whole favorites list
     def replaceFavoriteCoursesForAccount(
         self, account: Account, courses: list[Course]
     ) -> bool:
         with Session(engine) as session:
-            saved_account = self._lock_account(session, account.id)
-            saved_courses = [
-                self._get_saved(session, Course, course.id)
-                for course in courses
-            ]
+            # Load (and lock) the saved account so two requests can't change it at once
+            statement = select(Account).where(Account.id == account.id).with_for_update()
+            saved_account = session.exec(statement).first()
+            if saved_account is None:
+                raise ValueError("Account must already be saved.")
+
+            saved_courses = []
+            for course in courses:
+                saved_course = session.get(Course, course.id) if course.id is not None else None
+                if saved_course is None:
+                    raise ValueError("Course must already be saved.")
+                saved_courses.append(saved_course)
+
             saved_account.favorite_courses = saved_courses
             session.commit()
             return True
-
-    @staticmethod
-    def _lock_account(session: Session, account_id: int | None) -> Account:
-        statement = select(Account).where(Account.id == account_id).with_for_update()
-        account = session.exec(statement).first()
-        if account is None:
-            raise ValueError("Account must already be saved.")
-        return account

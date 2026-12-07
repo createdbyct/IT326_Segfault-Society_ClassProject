@@ -48,53 +48,52 @@ class Review(SQLModel, table=True):
 		
         return self
 
+    # Likes and dislikes. The review and the account are loaded again inside one session, so
+    # "is this account in the list" compares the same objects (accounts loaded in different
+    # sessions are different objects even when they're the same account).
+
     def like(self, account: "Account"):
-        #save
+        """Like the review (replaces this account's dislike, if any)."""
         with Session(engine) as session:
-            statement = select(Review).where(Review.id==self.id)
-            results = session.exec(statement)
-            res = results.one()
-            if account in res.disliked_by:
-                self.disliked_by.remove(account)
-            if account not in res.liked_by:
-                res.liked_by.append(account)
-            session.add(res)
-            session.commit()	
-		
+            review = session.get(Review, self.id)
+            voter = session.get(type(account), account.id)
+            if voter in review.disliked_by:
+                review.disliked_by.remove(voter)
+            if voter not in review.liked_by:
+                review.liked_by.append(voter)
+            session.commit()
         return self
 
     def dislike(self, account: "Account"):
-        #save
+        """Dislike the review (replaces this account's like, if any)."""
         with Session(engine) as session:
-            statement = select(Review).where(Review.id==self.id)
-            results = session.exec(statement)
-            res = results.one()
-            if account in res.liked_by:
-                self.liked_by.remove(account)
-            if account not in res.disliked_by:
-                res.disliked_by.append(account)
-            session.add(res)
-            session.commit()	
+            review = session.get(Review, self.id)
+            voter = session.get(type(account), account.id)
+            if voter in review.liked_by:
+                review.liked_by.remove(voter)
+            if voter not in review.disliked_by:
+                review.disliked_by.append(voter)
+            session.commit()
         return self
 
     def remove_like(self, account: "Account"):
-        #save
+        """Take back this account's like (does nothing if it hadn't liked the review)."""
         with Session(engine) as session:
-            statement = select(ReviewLike).where(ReviewLike.review_id==self.id and ReviewLike.account_id==account.id)
-            results = session.exec(statement)
-            res = results.one()
-            session.delete(res)
-            session.commit()
+            statement = select(ReviewLike).where(ReviewLike.review_id == self.id, ReviewLike.account_id == account.id)
+            row = session.exec(statement).first()
+            if row is not None:
+                session.delete(row)
+                session.commit()
         return self
 
     def remove_dislike(self, account: "Account"):
-        #save
+        """Take back this account's dislike (does nothing if it hadn't disliked the review)."""
         with Session(engine) as session:
-            statement = select(ReviewDislike).where(ReviewDislike.review_id==self.id and ReviewDislike.account_id==account.id)
-            results = session.exec(statement)
-            res = results.one()
-            session.delete(res)
-            session.commit()
+            statement = select(ReviewDislike).where(ReviewDislike.review_id == self.id, ReviewDislike.account_id == account.id)
+            row = session.exec(statement).first()
+            if row is not None:
+                session.delete(row)
+                session.commit()
         return self
 
     def get_id(self):
@@ -134,7 +133,7 @@ class Review(SQLModel, table=True):
             res = results.one()
             return res.review_details.semester_taken
 
-    def get_year_teken(self):
+    def get_year_taken(self):
         with Session(engine) as session:
             statement = select(Review).where(Review.id==self.id)
             results = session.exec(statement)

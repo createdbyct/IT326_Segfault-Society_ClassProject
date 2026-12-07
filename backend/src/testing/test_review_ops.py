@@ -32,10 +32,7 @@ def test_create_review():
 		session.refresh(p)
 		class_id = c.id
 
-	try:
-		test_id = review_ops.create_review(course=c, account=a, grade_received="A", semester_taken="Fall", year_taken="2026", textbook_required=True, attendance_required=True, professor=p,  rating=1.0, comment="testing create_review method") #method to test
-	except Exception:
-		assert False
+	test_id = review_ops.create_review(course=c, account=a, grade_received="A", semester_taken="Fall", year_taken="2026", textbook_required=True, attendance_required=True, professor=p,  rating=1.0, comment="testing create_review method") #method to test
 
 	#make sure it has been added to the database
 	with Session(engine) as session:
@@ -88,10 +85,7 @@ def test_delete_review():
 	test_id = test_review.id
 	test_review_details_id = test_review_details.id
 
-	try:
-		review_ops.delete_review(test_review) #method to test
-	except Exception:
-		assert False
+	review_ops.delete_review(test_review) #method to test
 		
 	#make sure the review and its associated review details have been deleted from the database
 	with Session(engine) as session:
@@ -135,10 +129,7 @@ def test_get_review_by_id():
 		session.refresh(test_review_details)
 	test_id = test_review.id
 
-	try:
-		review = review_ops.get_review_by_id(test_id) #method to test
-	except Exception:
-		assert False
+	review = review_ops.get_review_by_id(test_id) #method to test
 		
 	#make sure we can access attributes in the review
 	if review is None:
@@ -190,10 +181,7 @@ def test_get_reviews_no_filter():
 	test_id1 = test_review1.id
 	test_id2 = test_review2.id
 
-	try:
-		reviews = review_ops.get_reviews() #method to test
-	except Exception:
-		assert False
+	reviews = review_ops.get_reviews() #method to test
 		
 	#check that we got all reviews
 	if len(reviews) != 2:
@@ -265,10 +253,7 @@ def test_get_reviews_with_filter():
 	p1_id = p1.id
 	a_id = a.id
 
-	try:
-		reviews = review_ops.get_reviews(professor_id=p1_id, account_id=a_id, grade_received="A") #method to test
-	except Exception:
-		assert False
+	reviews = review_ops.get_reviews(professor_id=p1_id, account_id=a_id, grade_received="A") #method to test
 		
 	#check that we got all reviews
 	if len(reviews) != 1:
@@ -322,10 +307,7 @@ def test_update_review():
 	test_id = test_review.id
 	c_id = c2.id
 
-	try:
-		review = review_ops.update_review(test_review, course=c2, rating=2.5) #method to test
-	except Exception:
-		assert False
+	review = review_ops.update_review(test_review, course=c2, rating=2.5) #method to test
 		
 	#make sure it has been updated
 	with Session(engine) as session:
@@ -380,10 +362,7 @@ def test_like_review():
 	test_id = test_review.id
 	account_id = test_account.id
 
-	try:
-		review_ops.like_review(test_review, test_account) #method to test
-	except Exception:
-		assert False
+	review_ops.like_review(test_review, test_account) #method to test
 		
 	#make sure the like has been added
 	with Session(engine) as session:
@@ -443,10 +422,7 @@ def test_like_review_for_disliked_review():
 	test_id = test_review.id
 	account_id = test_account.id
 
-	try:
-		review_ops.like_review(test_review, test_account) #method to test
-	except Exception:
-		assert False
+	review_ops.like_review(test_review, test_account) #method to test
 		
 	#make sure the like has been added and the dislike removed
 	with Session(engine) as session:
@@ -508,10 +484,7 @@ def test_dislike_review():
 	test_id = test_review.id
 	account_id = test_account.id
 
-	try:
-		review_ops.dislike_review(test_review, test_account) #method to test
-	except Exception:
-		assert False
+	review_ops.dislike_review(test_review, test_account) #method to test
 		
 	#make sure the dislike has been added
 	with Session(engine) as session:
@@ -574,14 +547,11 @@ def test_remove_like_for_review():
 		review_id = test_review.id
 		account_id = test_account.id
 
-		statement = select(ReviewLike).where(ReviewLike.review_id==review_id and ReviewLike.account_id==account_id)
+		statement = select(ReviewLike).where(ReviewLike.review_id==review_id, ReviewLike.account_id==account_id)
 		results = session.exec(statement)
 		r = results.one()
 
-	try:
-		review_ops.remove_like_for_review(test_review, test_account) #method to test
-	except Exception:
-		assert False
+	review_ops.remove_like_for_review(test_review, test_account) #method to test
 		
 	#make sure the like has been removed
 	with Session(engine) as session:
@@ -597,7 +567,7 @@ def test_remove_like_for_review():
 		like_list = r.liked_reviews
 		if len(like_list) != 0:
 			assert False
-		statement = select(ReviewLike).where(ReviewLike.review_id==review_id and ReviewLike.account_id==account_id)
+		statement = select(ReviewLike).where(ReviewLike.review_id==review_id, ReviewLike.account_id==account_id)
 		results = session.exec(statement)
 		r = results.first()
 		if r is not None:
@@ -644,14 +614,11 @@ def test_remove_dislike_for_review():
 		review_id = test_review.id
 		account_id = test_account.id
 
-		statement = select(ReviewDislike).where(ReviewDislike.review_id==review_id and ReviewDislike.account_id==account_id)
+		statement = select(ReviewDislike).where(ReviewDislike.review_id==review_id, ReviewDislike.account_id==account_id)
 		results = session.exec(statement)
 		r = results.one()
 
-	try:
-		review_ops.remove_dislike_for_review(test_review, test_account) #method to test
-	except Exception:
-		assert False
+	review_ops.remove_dislike_for_review(test_review, test_account) #method to test
 		
 	#make sure the dislike has been removed
 	with Session(engine) as session:
@@ -667,7 +634,7 @@ def test_remove_dislike_for_review():
 		dislike_list = r.disliked_reviews
 		if len(dislike_list) != 0:
 			assert False
-		statement = select(ReviewDislike).where(ReviewDislike.review_id==review_id and ReviewDislike.account_id==account_id)
+		statement = select(ReviewDislike).where(ReviewDislike.review_id==review_id, ReviewDislike.account_id==account_id)
 		results = session.exec(statement)
 		r = results.first()
 		if r is not None:
@@ -764,3 +731,36 @@ def test_database_functions():
 			assert False
 		assert True
 '''
+
+
+def test_like_dislike_switch_and_remove_when_not_voted():
+	"""Liking replaces a dislike (and the other way round); removing a vote that isn't there does nothing."""
+	uni = University(name="test switch university")
+	author = Account(username="switch_author", email="switch_author email", password_hash="test")
+	voter = Account(username="switch_voter", email="switch_voter email", password_hash="test")
+	c = Course(code="SW101", university=uni, rating=1.0)
+	p = Professor(name="test", university=uni)
+	rd = ReviewDetails(class_reviewed=c, created_by_account=author, grade_received="A", semester_taken="Fall", year_taken="2026", textbook_required=True, attendance_required=True, professor=p)
+	review = Review(review_details=rd, rating=1.0, comment="testing like / dislike switching")
+	with Session(engine, expire_on_commit=False) as session:
+		session.add_all([uni, author, voter, c, p, rd, review])
+		session.commit()
+
+	def votes():
+		with Session(engine) as session:
+			saved = session.get(Review, review.id)
+			return ([a.id for a in saved.liked_by], [a.id for a in saved.disliked_by])
+
+	review_ops.remove_like_for_review(review, voter)      # nothing to remove: no error
+	review_ops.remove_dislike_for_review(review, voter)
+	assert votes() == ([], [])
+	review_ops.dislike_review(review, voter)
+	assert votes() == ([], [voter.id])
+	review_ops.like_review(review, voter)                 # replaces the dislike
+	assert votes() == ([voter.id], [])
+	review_ops.like_review(review, voter)                 # liking twice changes nothing
+	assert votes() == ([voter.id], [])
+	review_ops.dislike_review(review, voter)              # replaces the like
+	assert votes() == ([], [voter.id])
+	review_ops.remove_dislike_for_review(review, voter)
+	assert votes() == ([], [])

@@ -14,7 +14,10 @@ if RAW_URL.startswith("postgresql://"):
 else:
     DATABASE_URL = RAW_URL
 
-engine = create_engine(DATABASE_URL, echo=True)
+# Neon puts the database to sleep when it's idle and closes its connections.
+# pool_pre_ping checks a saved connection still works before using it (and opens a new one if not);
+# pool_recycle replaces connections after 5 minutes anyway.
+engine = create_engine(DATABASE_URL, pool_pre_ping=True, pool_recycle=300)
 
 def get_session():
     with Session(engine) as session:

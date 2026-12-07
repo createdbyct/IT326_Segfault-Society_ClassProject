@@ -5,7 +5,7 @@ import { Button } from '../rmc/index.jsx';
 export const prefersReducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 /** Search box used by every hero. Sends the query to /search. */
-export function HeroSearch({ big = false, label = 'Find a class', placeholder = 'CS 240, Intro to Psych…', className = '' }) {
+export function HeroSearch({ big = false, label = 'Find a class', placeholder = 'IT326, CS, MAT…', className = '' }) {
   const nav = useNavigate();
   const [q, setQ] = useState('');
   return (

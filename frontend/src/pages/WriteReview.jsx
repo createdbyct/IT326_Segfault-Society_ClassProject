@@ -1,15 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { classes, meta, reviews } from '../api/index.js';
-import { Button, ScoreRuler, Tag, TickMeter } from '../components/rmc/index.jsx';
+import { classes, professors, reviews, universities } from '../api/index.js';
+import { Button, ScoreRuler, Tag } from '../components/rmc/index.jsx';
 import { ErrorState, Loading } from '../components/States.jsx';
+import { useAuth } from '../auth/AuthContext.jsx';
 import { useToast } from '../lib/toast.jsx';
-import { useApi, useTitle } from '../lib/useApi.js';
+import { useApi, useDebounced, useTitle } from '../lib/useApi.js';
+import { COMMENT_MAX } from '../lib/rules.js';
+import { GRADES, reviewTags, SEMESTERS } from '../lib/reviewFields.js';
 
-const TERMS = ['Fall 2026', 'Summer 2026', 'Spring 2026', 'Fall 2025', 'Spring 2025', 'Fall 2024'];
-const GRADES = ['A', 'B', 'C', 'D', 'F', 'Pass', 'Withdrew'];
-const MAX = 1000;
-const DRAFT_KEY = (id) => `rmc.draft.${id}`;
+const THIS_YEAR = new Date().getFullYear();
+const YEARS = Array.from({ length: 8 }, (_, i) => String(THIS_YEAR - i));
 
 /** /review (pick a class first), /classes/:id/review (new), /classes/:id/review?edit=<reviewId> (edit). */
 export default function WriteReview() {
@@ -22,22 +23,23 @@ function PickClass() {
   useTitle('Rate a class');
   const nav = useNavigate();
   const [q, setQ] = useState('');
-  const res = useApi(() => classes.search({ q, sort: 'reviews', pageSize: 8 }), [q]);
+  const typed = useDebounced(q.trim(), 220);
+  const res = useApi(() => (typed ? classes.search({ code: typed }) : null), [typed]);
   return (
     <main id="main" className="page page-narrow rmc-fade">
       <div className="rmc-label eyebrow">Rate a class · anonymous · about 2 minutes</div>
       <h1 className="h-xl">Which class?</h1>
-      <label className="field on-mat" style={{ marginTop: 28 }}><span className="rmc-label">Course no. or title</span>
-        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="CS 240, Intro to Psych…" /></label>
+      <label className="field on-mat" style={{ marginTop: 28 }}><span className="rmc-label">Course code or name</span>
+        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="IT326, Calculus…" /></label>
       <div className="stack-sm" style={{ marginTop: 20 }}>
-        {(res.data?.items || []).map((c) => (
+        {(res.data || []).map((c) => (
           <button key={c.id} type="button" className="rowcard" onClick={() => nav(`/classes/${c.id}/review`)}
             style={{ gridTemplateColumns: 'minmax(0,1fr) auto', cursor: 'pointer', textAlign: 'left', color: 'var(--text)', font: 'inherit' }}>
-            <span><span className="rowcard-code" style={{ marginTop: 0, fontSize: 26 }}>{c.code}</span><span className="rowcard-title">{c.title}</span></span>
+            <span><span className="rowcard-code" style={{ marginTop: 0, fontSize: 26 }}>{c.code}</span><span className="rowcard-title">{[c.name, c.university].filter(Boolean).join(' · ')}</span></span>
             <span className="rmc-label eyebrow">Score it →</span>
           </button>
         ))}
-        {res.data && res.data.items.length === 0 ? <p className="hint">No match. <Link to="/classes/new">Add the class</Link> first, then score it.</p> : null}
+        {res.data && res.data.length === 0 ? <p className="hint">No match. <Link to="/classes/new">Add the class</Link> first, then score it.</p> : null}
       </div>
     </main>
   );
@@ -48,46 +50,50 @@ function ReviewForm({ classId }) {
   const editId = params.get('edit');
   const nav = useNavigate();
   const toast = useToast();
+  const { user } = useAuth();
   const cls = useApi(() => classes.get(classId), [classId]);
-  const tagList = useApi(() => meta.tags(), []);
-  const existing = useApi(() => (editId ? reviews.get(editId) : null), [editId]);
+  // There's no "get one review" route, so the class's reviews are loaded and searched (yours, or the one being edited).
+  const all = useApi(() => classes.reviews(classId), [classId]);
+  const existing = editId && all.data ? all.data.find((r) => String(r.id) === editId) : null;
+  const mine = user && all.data ? all.data.find((r) => r.accountId === user.id) : null;
   useTitle(cls.data ? `Score ${cls.data.code}` : 'Rate a class');
 
   // Already scored this class? Edit that review instead of starting a duplicate.
-  useEffect(() => {
-    if (!editId && cls.data?.myReviewId) nav(`/classes/${classId}/review?edit=${cls.data.myReviewId}`, { replace: true });
-  }, [editId, cls.data, classId, nav]);
+  useEffect(() => { if (!editId && mine) nav(`/classes/${classId}/review?edit=${mine.id}`, { replace: true }); }, [editId, mine, classId, nav]);
 
   const [f, setF] = useState(null);
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
 
-  // Initial form: the review being edited, a saved draft, or blanks.
+  // Initial form: the review being edited, or blanks.
   useEffect(() => {
-    if (!cls.data || (editId && existing.loading)) return;
-    const blank = { score: null, workload: 0, difficulty: 0, lecture: 0, retake: '', tags: [], text: '', highlight: '', instructor: cls.data.instructors[0]?.name || '', term: TERMS[0], grade: '' };
-    let draft = null;
-    try { draft = JSON.parse(localStorage.getItem(DRAFT_KEY(classId)) || 'null'); } catch { /* ignore */ }
-    setF(existing.data ? { ...blank, ...existing.data, grade: existing.data.grade || '' } : { ...blank, ...(draft || {}) });
-  }, [cls.data, existing.data, existing.loading, editId, classId]);
+    if (!cls.data || !all.data) return;
+    const blank = { score: null, text: '', grade: '', semester: SEMESTERS[0], year: YEARS[0], textbookRequired: null, attendanceRequired: null, professor: null };
+    if (existing) { setF({ ...blank, ...existing }); return; }
+    setF(blank);
+  }, [cls.data, all.data, existing, classId]);
 
   const set = (k, v) => { setF((x) => ({ ...x, [k]: v })); setErrors((e) => ({ ...e, [k]: undefined })); };
-  const toggleTag = (t, on) => set('tags', on ? (f.tags.length >= 5 ? f.tags : [...f.tags, t]) : f.tags.filter((x) => x !== t));
-  const instructors = useMemo(() => cls.data?.instructors.map((i) => i.name) || [], [cls.data]);
 
   if (cls.error) return <main id="main" className="page page-narrow rmc-fade"><ErrorState error={cls.error} onRetry={cls.reload} /></main>;
-  if (existing.error) return <main id="main" className="page page-narrow rmc-fade"><ErrorState error={existing.error} /></main>;
-  if (!cls.data || !f) return <main id="main" className="page page-narrow rmc-fade"><Loading rows={4} height={160} /></main>;
+  if (all.error) return <main id="main" className="page page-narrow rmc-fade"><ErrorState error={all.error} onRetry={all.reload} /></main>;
+  if (!cls.data || !all.data || !f) return <main id="main" className="page page-narrow rmc-fade"><Loading rows={4} height={160} /></main>;
+  if (editId && (!existing || existing.accountId !== user?.id)) {
+    return <main id="main" className="page page-narrow rmc-fade"><ErrorState error={{ message: "That review doesn't exist, or it isn't yours to edit." }} /></main>;
+  }
   const c = cls.data;
 
   const validate = () => {
     const e = {};
     if (!f.score) e.score = 'Pick a score from 1 to 5.';
-    if (!f.workload || !f.difficulty || !f.lecture) e.meters = 'Set all three meters.';
-    if (!f.instructor) e.instructor = 'Pick the instructor you had.';
-    if (f.text.trim().length < 20) e.text = 'Write at least a sentence or two (20+ characters).';
-    if (f.highlight && !f.text.includes(f.highlight)) e.highlight = 'The highlight has to be a phrase from your review.';
-    if (!f.retake) e.retake = 'Pick one.';
+    if (!f.text.trim()) e.text = 'Write a sentence or two.';
+    if (f.text.length > COMMENT_MAX) e.text = `Keep it to ${COMMENT_MAX} characters.`;
+    if (!editId) {
+      if (!f.professor) e.professor = 'Find and pick the professor you had.';
+      if (!f.grade) e.grade = 'Pick the grade you got.';
+      if (f.textbookRequired == null) e.textbookRequired = 'Pick one.';
+      if (f.attendanceRequired == null) e.attendanceRequired = 'Pick one.';
+    }
     return e;
   };
 
@@ -95,48 +101,81 @@ function ReviewForm({ classId }) {
     ev.preventDefault();
     const e = validate();
     setErrors(e);
-    if (Object.keys(e).length) { document.querySelector('[data-error="true"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    if (Object.keys(e).length) { setTimeout(() => document.querySelector('[data-error="true"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' })); return; }
     setBusy(true);
-    const body = { score: f.score, workload: f.workload, difficulty: f.difficulty, lecture: f.lecture, retake: f.retake, tags: f.tags,
-      text: f.text.trim(), highlight: f.highlight.trim(), instructor: f.instructor, term: f.term, grade: f.grade };
     try {
-      if (editId) await reviews.update(editId, body); else await reviews.create(classId, body);
-      try { localStorage.removeItem(DRAFT_KEY(classId)); } catch { /* ignore */ }
+      if (editId) {
+        await reviews.update(editId, { rating: f.score, comment: f.text.trim() });
+      } else {
+        await reviews.create(classId, {
+          grade_received: f.grade, semester_taken: f.semester, year_taken: f.year,
+          textbook_required: f.textbookRequired, attendance_required: f.attendanceRequired,
+          professor_id: f.professor.id, rating: f.score, comment: f.text.trim(),
+        });
+      }
       toast(editId ? 'Review updated' : `Thanks — your score for ${c.code} is in.`);
       nav(`/classes/${classId}`);
     } catch (err) {
-      if (err.details?.field) setErrors({ [err.details.field === 'workload' || err.details.field === 'difficulty' || err.details.field === 'lecture' ? 'meters' : err.details.field]: err.message });
-      else toast(err.message);
+      toast(err.message);
     } finally { setBusy(false); }
   };
 
-  const saveDraft = () => {
-    try { localStorage.setItem(DRAFT_KEY(classId), JSON.stringify(f)); toast('Draft saved on this device'); } catch { toast('Could not save a draft in this browser'); }
-  };
 
   const Err = ({ k }) => (errors[k] ? <p className="err" role="alert" data-error="true" style={{ margin: '10px 0 0' }}>{errors[k]}</p> : null);
+  const YesNo = ({ k, yes, no }) => (
+    <div className="row-wrap" style={{ gap: 8 }} role="radiogroup">
+      <Tag selected={f[k] === true} onToggle={() => set(k, true)}>{yes}</Tag>
+      <Tag selected={f[k] === false} onToggle={() => set(k, false)}>{no}</Tag>
+    </div>
+  );
 
   return (
     <main id="main" className="page page-narrow rmc-fade">
       <div className="rmc-label eyebrow">{editId ? 'Edit your review' : 'Rate a class · anonymous · about 2 minutes'}</div>
       <h1 className="h-xl">Score {c.code}</h1>
-      <p style={{ margin: '12px 0 0', fontSize: 20, color: 'var(--text-2)' }}>{c.title} · <Link to="/review">Change class</Link></p>
+      <p style={{ margin: '12px 0 0', fontSize: 20, color: 'var(--text-2)' }}>{c.name ? `${c.name} · ` : ''}<Link to={`/classes/${classId}`}>Back to {c.code}</Link>{!editId ? <> · <Link to="/review">Change class</Link></> : null}</p>
 
       <form className="rmc-guides" onSubmit={submit} noValidate style={{ marginTop: 32, background: 'var(--panel)', border: '1.5px solid var(--line)' }}>
-        <div className="grid cols-3" style={{ padding: 24, borderBottom: '1.5px solid var(--line)' }}>
-          <label className="field"><span className="rmc-label">Instructor</span>
-            <select value={f.instructor} onChange={(e) => set('instructor', e.target.value)} aria-invalid={!!errors.instructor}>
-              {instructors.map((n) => <option key={n}>{n}</option>)}
-              <option value="Other">Someone else</option>
-            </select>{errors.instructor ? <span className="err">{errors.instructor}</span> : null}</label>
-          <label className="field"><span className="rmc-label">Term taken</span>
-            <select value={f.term} onChange={(e) => set('term', e.target.value)}>{TERMS.map((t) => <option key={t}>{t}</option>)}</select></label>
-          <label className="field"><span className="rmc-label">Your final grade (optional)</span>
-            <select value={f.grade} onChange={(e) => set('grade', e.target.value)}><option value="">Prefer not to say</option>{GRADES.map((g) => <option key={g}>{g}</option>)}</select></label>
-        </div>
+        {editId ? (
+          <div style={{ padding: 24, borderBottom: '1.5px solid var(--line)' }}>
+            <div className="rmc-label" style={{ marginBottom: 10 }}>{f.term} · these can't be changed</div>
+            <div className="rmc-tags">{reviewTags(f).map((t) => <Tag key={t}>{t}</Tag>)}</div>
+          </div>
+        ) : (
+          <>
+            <div className="q">
+              <span className="q-num">01</span>
+              <div>
+                <h2>Who taught it?</h2>
+                <ProfessorPicker value={f.professor} onChange={(p) => set('professor', p)} />
+                <Err k="professor" />
+              </div>
+            </div>
+            <div className="grid cols-3" style={{ padding: 24, borderBottom: '1.5px solid var(--line)' }}>
+              <label className="field"><span className="rmc-label">Semester</span>
+                <select value={f.semester} onChange={(e) => set('semester', e.target.value)}>{SEMESTERS.map((t) => <option key={t}>{t}</option>)}</select></label>
+              <label className="field"><span className="rmc-label">Year</span>
+                <select value={f.year} onChange={(e) => set('year', e.target.value)}>{YEARS.map((y) => <option key={y}>{y}</option>)}</select></label>
+              <label className="field"><span className="rmc-label">Your final grade</span>
+                <select value={f.grade} onChange={(e) => set('grade', e.target.value)} aria-invalid={!!errors.grade}><option value="">Choose…</option>{GRADES.map((g) => <option key={g}>{g}</option>)}</select>
+                {errors.grade ? <span className="err" data-error="true">{errors.grade}</span> : null}</label>
+            </div>
+            <div className="q">
+              <span className="q-num">02</span>
+              <div className="stack-sm" style={{ gap: 14 }}>
+                <h2 style={{ margin: 0 }}>Textbook required?</h2>
+                <YesNo k="textbookRequired" yes="Yes, required" no="No" />
+                <Err k="textbookRequired" />
+                <h2 style={{ margin: '10px 0 0' }}>Attendance required?</h2>
+                <YesNo k="attendanceRequired" yes="Yes, required" no="No, optional" />
+                <Err k="attendanceRequired" />
+              </div>
+            </div>
+          </>
+        )}
 
         <div className="q">
-          <span className="q-num">01</span>
+          <span className="q-num">{editId ? '01' : '03'}</span>
           <div>
             <h2>Overall, how would you score this class?</h2>
             <p className="q-help">Score the class, not the person teaching it. 1 = avoid it, 5 = take it.</p>
@@ -145,62 +184,87 @@ function ReviewForm({ classId }) {
           </div>
         </div>
 
-        <div className="q">
-          <span className="q-num">02</span>
-          <div className="stack-sm" style={{ gap: 14 }}>
-            <h2 style={{ margin: 0 }}>Measure it</h2>
-            <TickMeter kind="workload" value={f.workload} onChange={(v) => set('workload', v)} />
-            <TickMeter kind="difficulty" value={f.difficulty} onChange={(v) => set('difficulty', v)} />
-            <TickMeter kind="lecture" value={f.lecture} onChange={(v) => set('lecture', v)} />
-            <Err k="meters" />
-          </div>
-        </div>
-
-        <div className="q">
-          <span className="q-num">03</span>
-          <div>
-            <h2>Check all that apply</h2>
-            <p className="q-help" style={{ marginBottom: 14 }}>Pick up to 5. {f.tags.length}/5 picked.</p>
-            <div className="rmc-tags">
-              {(tagList.data || []).map((t) => <Tag key={t} selected={f.tags.includes(t)} onToggle={(on) => toggleTag(t, on)}>{t}</Tag>)}
-            </div>
-          </div>
-        </div>
-
-        <div className="q">
-          <span className="q-num">04</span>
+        <div className="q" style={{ borderBottom: '1.5px solid var(--line)' }}>
+          <span className="q-num">{editId ? '02' : '04'}</span>
           <div className="stack-sm" style={{ gap: 14 }}>
             <label className="field">
               <span style={{ fontSize: 24, fontWeight: 700, letterSpacing: '-0.02em' }}>Write your review</span>
               <span style={{ color: 'var(--text-2)', fontSize: 15 }}>What do you wish you'd known in week one? No names of students, no personal attacks.</span>
-              <textarea value={f.text} maxLength={MAX} onChange={(e) => set('text', e.target.value)} aria-invalid={!!errors.text} placeholder="Start the projects early…" />
+              <textarea value={f.text} maxLength={COMMENT_MAX} onChange={(e) => set('text', e.target.value)} aria-invalid={!!errors.text} placeholder="Start the projects early…" />
             </label>
-            <div className="between"><Err k="text" /><span style={{ marginLeft: 'auto', font: '500 12px var(--font-mono)', color: 'var(--text-2)' }}>{f.text.length.toLocaleString()} / {MAX.toLocaleString()}</span></div>
-            <label className="field"><span className="rmc-label">Highlight one phrase (optional)</span>
-              <input value={f.highlight} onChange={(e) => set('highlight', e.target.value)} placeholder="Copy a short phrase from your review" aria-invalid={!!errors.highlight} />
-              {errors.highlight ? <span className="err">{errors.highlight}</span> : <span className="hint">It gets underlined in yellow so skimmers catch it.</span>}</label>
-          </div>
-        </div>
-
-        <div className="q" style={{ borderBottom: '1.5px solid var(--line)' }}>
-          <span className="q-num">05</span>
-          <div>
-            <h2 style={{ marginBottom: 14 }}>Would you take it again?</h2>
-            <div className="row-wrap" style={{ gap: 8 }} role="radiogroup" aria-label="Would you take it again?">
-              {['Yes', 'Maybe', 'No'].map((n) => <Tag key={n} selected={f.retake === n} onToggle={() => set('retake', n)}>{n}</Tag>)}
-            </div>
-            <Err k="retake" />
+            <div className="between"><Err k="text" /><span style={{ marginLeft: 'auto', font: '500 12px var(--font-mono)', color: 'var(--text-2)' }}>{f.text.length} / {COMMENT_MAX}</span></div>
           </div>
         </div>
 
         <div className="between" style={{ padding: 24, gap: 20 }}>
           <p style={{ margin: 0, fontSize: 14, lineHeight: '20px', color: 'var(--text-2)', maxWidth: 440 }}>By submitting you confirm you took this class. Reviews that name or attack people are removed.</p>
           <div className="row-wrap" style={{ gap: 12 }}>
-            {!editId ? <Button variant="text" onClick={saveDraft}>Save draft</Button> : <Button variant="text" to={`/classes/${classId}`}>Cancel</Button>}
+            <Button variant="text" to={`/classes/${classId}`}>Cancel</Button>
             <Button size="lg" type="submit" disabled={busy}>{busy ? 'Submitting…' : editId ? 'Save changes' : 'Submit score'}</Button>
           </div>
         </div>
       </form>
     </main>
+  );
+}
+
+/** Find a professor by full name (GET /professors) and pick one, or add them (POST /professors). */
+function ProfessorPicker({ value, onChange }) {
+  const [q, setQ] = useState({ name: value?.name || '', university: '' });
+  const [found, setFound] = useState(null);
+  const [error, setError] = useState('');
+  const [missingUni, setMissingUni] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const find = async () => {
+    setError(''); setMissingUni(false);
+    if (!q.name.trim()) { setError('Type the professor\'s full name.'); return; }
+    try {
+      const list = await professors.search({ name: q.name.trim(), university: q.university.trim() || undefined });
+      setFound(list);
+      if (list.length === 1) onChange(list[0]);
+    } catch (e) { setError(e.message); }
+  };
+  const add = async (alsoUniversity = false) => {
+    setError('');
+    if (!q.university.trim()) { setError('Type the university they teach at, then add them.'); return; }
+    setAdding(true);
+    try {
+      if (alsoUniversity) await universities.create({ name: q.university.trim() });
+      const { id } = await professors.create({ name: q.name.trim(), university: q.university.trim() });
+      setMissingUni(false);
+      setFound([{ id, name: q.name.trim() }]);
+      onChange({ id, name: q.name.trim() });
+    } catch (e) {
+      setError(e.message);
+      setMissingUni(e.message === 'University does not exist');
+    } finally { setAdding(false); }
+  };
+  return (
+    <div className="stack-sm" style={{ gap: 12 }}>
+      <p className="q-help">Type their full name the way the school lists it, then press Find.</p>
+      <div className="grid cols-2" style={{ gap: 12 }}>
+        <label className="field"><span className="rmc-label">Professor's full name</span>
+          <input value={q.name} onChange={(e) => setQ({ ...q, name: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); find(); } }} /></label>
+        <label className="field"><span className="rmc-label">University (optional)</span>
+          <input value={q.university} onChange={(e) => setQ({ ...q, university: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); find(); } }} /></label>
+      </div>
+      <div><Button variant="outline" size="sm" onClick={find}>Find</Button></div>
+      {error ? <p className="err" style={{ margin: 0 }}>{error}</p> : null}
+      {found && found.length === 0 ? (
+        <div className="stack-sm" style={{ gap: 8 }}>
+          <p className="hint" style={{ margin: 0 }}>No professor with that exact name{q.university ? ' at that university' : ''}. Check the spelling, or add them.</p>
+          <div><Button variant="outline" size="sm" disabled={adding} onClick={() => add(false)}>{adding ? 'Adding…' : `Add ${q.name.trim()}`}</Button></div>
+        </div>
+      ) : null}
+      {missingUni ? (
+        <div><Button variant="outline" size="sm" disabled={adding} onClick={() => add(true)}>Add “{q.university.trim()}” as a new university too</Button></div>
+      ) : null}
+      {found && found.length > 1 ? (
+        <div className="row-wrap" style={{ gap: 8 }} role="radiogroup" aria-label="Pick the professor">
+          {found.map((p) => <Tag key={p.id} selected={value?.id === p.id} onToggle={() => onChange(p)}>{p.name} · #{p.id}</Tag>)}
+        </div>
+      ) : null}
+      {value ? <p className="hint" style={{ margin: 0 }}>Picked: <b>{value.name}</b></p> : null}
+    </div>
   );
 }
