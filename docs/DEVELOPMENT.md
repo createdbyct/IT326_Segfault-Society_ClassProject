@@ -26,7 +26,7 @@ How to set up, run and work on **Rate My Classes**. For what the project is, see
 | Tool | Get it |
 |---|---|
 | **uv** | macOS: `brew install uv` · Windows: `winget install astral-sh.uv` · [other options](https://docs.astral.sh/uv/getting-started/installation/) |
-| Node.js 20+ | [nodejs.org](https://nodejs.org) |
+| Node.js 20.19+ or 22.13+ | [nodejs.org](https://nodejs.org) |
 | Git | [git-scm.com](https://git-scm.com) |
 
 You don't need to install Python yourself. uv downloads Python 3.14 automatically.
@@ -40,14 +40,29 @@ cd IT326_Segfault-Society_ClassProject
 
 **macOS / Linux**
 ```bash
-chmod +x setup.sh
-./setup.sh
+chmod +x rmc-start.sh
+./rmc-start.sh setup
 ```
 
 **Windows (PowerShell)**
 ```powershell
-.\setup.ps1
+.\rmc-start.ps1 setup
 ```
+
+`rmc-start` is the one script for everything. Run it with no command for a menu, which stays open until you choose `q` (Ctrl+C stops a running command, like the app, and returns to the menu; on Windows the app opens in its own window instead). You can also run a command directly, e.g. `./rmc-start.sh test`:
+
+| Command | What it does |
+|---|---|
+| `setup` | First-time setup, or after pulling new changes. `setup --reset-db` re-enters the database link. |
+| `dev` | Starts the backend (port 2626) and frontend (port 5173). |
+| `test` | Runs the backend tests on a temporary database. `test review_ops` runs one file; `test review_ops -k like` picks tests by name. |
+| `test-neon` | Runs the tests on your Neon test branch (`TEST_DATABASE_URL`; it asks for it the first time). The test branch is wiped. |
+| `db-links` | Changes the main, pooled and test database connection strings in `backend/.env`. |
+| `init-db` | Creates any missing tables. Nothing is deleted. |
+| `reset-db` | Asks which database (main, test or both) and whether to reset (rebuild empty tables) or fully wipe (leave it empty), then asks you to confirm. Skip the questions with `--test`, `--both`, `--wipe`, `--yes`. |
+| `seed-db` | Adds dummy data (3 universities, 10 professors, 6 accounts, 24 classes, 115 reviews, likes and favorites; some codes and names repeat at different universities) to main, test or both. Nothing is deleted, and running it again adds no duplicates. Sample accounts: `alex_r`, `bri_t`, `chris_k`, `dana_m`, `eli_s`, `fay_w`, password `Password1!`. Skip the questions with `--test`, `--both`, `--yes`. |
+
+The scripts it runs live in `scripts/`.
 If PowerShell blocks the script, run this once first:
 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
 
@@ -55,7 +70,9 @@ If PowerShell blocks the script, run this once first:
 
 Setup asks you to paste your Neon `DATABASE_URL`. Get it from the Neon console: open the project, click **Connect**, and copy the connection string for your branch. Setup saves it to `backend/.env` and creates the tables. Press Enter to skip if you don't have it yet, and re-run setup later.
 
-To change it later: `./setup.sh --reset-db` (Windows: `.\setup.ps1 --reset-db`).
+To change it later: `./rmc-start.sh db-links` (Windows: `.\rmc-start.ps1 db-links`).
+
+Setup also creates a random `SECRET_KEY` in `backend/.env`, which signs the sign-in tokens. Nothing to type.
 
 `.env` holds the database password. **Never commit it**; it's already in `.gitignore`.
 
@@ -63,7 +80,7 @@ To change it later: `./setup.sh --reset-db` (Windows: `.\setup.ps1 --reset-db`).
 
 | | macOS / Linux | Windows |
 |---|---|---|
-| Start backend + frontend | `./dev.sh` | `.\dev.ps1` |
+| Start backend + frontend | `./rmc-start.sh dev` | `.\rmc-start.ps1 dev` |
 
 Then open:
 
@@ -72,16 +89,25 @@ Then open:
 
 Stop with **Ctrl+C**.
 
+**Dummy data:** an empty database has nothing to look at. Run `./rmc-start.sh seed-db` (menu option 8) for 24 classes with reviews, likes and favorites, then sign in as `alex_r`, `bri_t`, `chris_k`, `dana_m`, `eli_s` or `fay_w` with the password `Password1!`.
+
 ## How the frontend talks to the backend
 
-Frontend code calls the backend through `/api/...`. Vite forwards it and strips the `/api`:
+The frontend never calls `fetch` directly. Every backend route has one function in `frontend/src/api/index.js` (for example `classes.search()` or `reviews.like()`), which calls `frontend/src/api/client.js`. That sends the request to `/api/...`, adds the sign-in token, and Vite forwards it to the backend without the `/api`:
 
 ```js
-// frontend: calls GET /users on the backend
-const res = await fetch('/api/users')
+// frontend: GET /classes?code=IT326 on the backend
+import { classes } from '../api/index.js';
+const results = await classes.search({ code: 'IT326' });
 ```
 
-Backend routes are written **without** `/api` (e.g. `@app.get("/users")`).
+On the backend, every route in `backend/src/routes.py` calls exactly one method on the one shared `Controller`. The Controller calls the `Service` (which checks the input and the rules, like "only the author can edit a review"), and the Service calls the `Ops` classes in `backend/src/operations/`, which talk to the database. Routes never skip a layer:
+
+```
+routes.py  →  Controller  →  Service  →  AccountOps / CourseOps / ReviewOps / ...  →  database
+```
+
+Routes are written **without** `/api` (e.g. `@router.get("/classes")`). Signed-in routes need `Authorization: Bearer <token>`; the token comes from `POST /auth/signin`, and the Swagger page at `/docs` has an **Authorize** button for it.
 
 ## Project layout
 
@@ -92,15 +118,26 @@ backend/
   .python-version   Python version uv uses (3.14)
   run.py            starts the API (port 2626)
   init_db.py        creates database tables from the models
-  reset_db.py       drops and recreates all tables
+  reset_db.py       resets or wipes main and/or test (./rmc-start.sh reset-db)
+  seed_db.py        adds dummy data (./rmc-start.sh seed-db)
   .env.example      template for backend/.env
   src/
-    main.py         routes
+    main.py         creates the app (CORS, health check) and adds the routes
+    routes.py       the API routes; each calls one Controller method
+    controller.py   the one shared Controller (also knows who's signed in)
+    service.py      checks input and rules, then calls the Ops classes
+    operations/     AccountOps, CourseOps, ReviewOps, ProfessorOps, UniversityOps (database work)
+    models/         SQLModel tables: Account, Course, University, Professor, Review, ReviewDetails, link tables
+    auth.py         creates and checks sign-in tokens (uses SECRET_KEY)
     database.py     database connection
-    models/         SQLModel tables (user.py, ...)
+    testing/        pytest tests: per Ops class, per use case, and API tests (test_api.py)
 frontend/
-  src/              React code
+  src/api/          the only code that calls the backend (index.js has one function per route)
+  src/pages/        one file per page
   vite.config.js    dev server + /api proxy
+docs/
+  DEVELOPMENT.md    this guide
+  images/           README screenshots and logos
 ```
 
 ## Backend commands
@@ -120,11 +157,11 @@ Run these from `backend/`. `uv run` uses the project's Python and packages autom
 
 ## Adding a new table
 
-1. Create the model in `backend/src/models/` (copy `user.py` as a starting point).
-2. Import it in `backend/init_db.py` and `backend/reset_db.py`.
+1. Create the model in `backend/src/models/` (copy a small one like `university.py` as a starting point).
+2. Import it in `backend/init_db.py`, `backend/reset_db.py` and `seed()` in `backend/seed_db.py`.
 3. Run `uv run python init_db.py` from `backend/`.
 
-`init_db.py` only creates tables that don't exist yet. To change an existing table's columns, use `reset_db.py` on your own Neon branch.
+`init_db.py` only creates tables that don't exist yet. To change an existing table's columns, use `reset_db.py` on your own Neon branch (or add the column by hand in the Neon SQL editor to keep your data).
 
 ## Frontend packages
 
@@ -133,7 +170,10 @@ Run these from `backend/`. `uv run` uses the project's Python and packages autom
 ## Troubleshooting
 
 - **`uv: command not found`:** install uv (see Prerequisites), then open a new terminal.
-- **`Missing DATABASE_URL`:** `backend/.env` is missing or empty. Run `./setup.sh --reset-db`.
-- **A teammate added a package:** run `uv sync` in `backend/` (or just `./dev.sh`, since `uv run` syncs automatically).
+- **`Missing DATABASE_URL`:** `backend/.env` is missing or empty. Run `./rmc-start.sh db-links`.
+- **A teammate added a package:** run `uv sync` in `backend/` (or just `./rmc-start.sh dev`, since `uv run` syncs automatically). For frontend packages, run `npm install` in `frontend/`.
 - **Something's broken after moving the folder:** delete `backend/.venv` and re-run setup.
 - **Port already in use:** something from a previous run is still going. Close old terminals or restart.
+- **`column ... does not exist` (500 errors):** the code added a column your Neon branch doesn't have yet. Run `./rmc-start.sh reset-db` and then `seed-db`, or add the column in the Neon SQL editor to keep your data.
+- **Signed out after the backend restarts:** the backend keeps the list of signed-in users in memory, so a restart signs everyone out. Sign in again.
+- **Nothing on the site:** your database is empty. Run `./rmc-start.sh seed-db` for dummy data.

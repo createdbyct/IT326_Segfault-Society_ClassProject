@@ -27,54 +27,55 @@ An IT 326 class project by **Segfault Society**.
 
 ## Why
 
-Registration is a guess. Most rating sites score *professors*, but what you actually want to know is what the **class** is like: how heavy the workload is, how hard the exams are, and whether people would take it again.
+Registration is a guess. Most rating sites score *professors*, but what you actually want to know is what the **class** is like: whether it's worth taking, how it's graded, whether you need the textbook or have to show up.
 
 Rate My Classes measures each class like a ruler:
 
-- **One score, 0–5.** It's shown with a single decimal, like `4.6 / 5.0`.
-- **Three meters.** Workload, difficulty and lecture quality, each rated 1–5.
-- **Honest by design.** Reviews are anonymous. A score only appears once **5 students** have rated a class, and the Top 10 and Bottom 10 only count classes with **20+ scores**.
+- **One score, 0–5.** Every class gets the average of its reviews, shown like `4.6 / 5.0`.
+- **The details that matter.** Each review records the grade, semester and year, the professor, and whether the textbook and attendance were required, and you can filter by any of them.
+- **Honest by design.** Reviews are anonymous, and the reviews other students find useful rise to the top with likes.
 
 ## Features
 
 | | |
 |---|---|
-| 🔎 **Find a class** | Search by course number, title, instructor or department, with instant suggestions as you type. |
-| 📏 **Class pages** | The score ruler, workload / difficulty / lecture meters, "would take again" percentage, and reviews you can filter by instructor and term. |
-| ✍️ **Rate a class** | A two-minute, five-step review: overall score, the three meters, tags like *Clear rubric* or *Curve*, a written review, and "would you take it again?" |
-| 🏆 **Top 10 / Bottom 10** | The best- and worst-scored classes. Each Bottom 10 class comes with a "what helps" tip from students who passed. |
-| ⭐ **Favorites** | Save classes you're eyeing, then compare two or three side by side before registration. |
-| ⚖️ **Weigh your semester** | Stack up to six classes and see roughly how many hours a week they'll cost. |
-| 🎲 **Light-load roulette** | A random well-rated class with a light workload, for when you need a gen-ed. |
-| ➕ **Add a class** | Students can add a missing class. The form checks for similar classes already listed. |
-| 👤 **Accounts** | School-email sign-up, your reviews (edit or delete), profile, notifications and privacy settings. |
+| 🔎 **Find a class** | Search by any part of the course code or class name (`IT326`, `calculus`), and narrow it to one university. |
+| 📏 **Class pages** | The score ruler, the number of reviews, and reviews you can filter by semester, year, grade, rating, textbook, attendance and professor, or sort by most liked. |
+| ✍️ **Rate a class** | Pick the professor (or add them), the semester, year and grade, whether the textbook and attendance were required, a score from 1 to 5 and a comment. Edit or delete your review any time. |
+| 👍 **Like / dislike** | Like or dislike reviews, see the counts, and take your vote back by pressing it again. |
+| 🏆 **Top 10 / Bottom 10** | The highest- and lowest-scored classes. |
+| ⭐ **Favorites** | Save classes, sort them, and swap one for another. |
+| ➕ **Add a class** | Add a missing class (code, name and university). It shows matching classes first, and can add a new university or professor if it isn't listed. Whoever adds a class can edit or delete it. |
+| 👤 **Accounts** | Sign up with a username, email and password. Your account page lists your reviews and favorites; change your email or password, or delete the account. |
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/class-page.png" alt="Class page"><br><sub><b>Class page:</b> score ruler, meters and reviews</sub></td>
-    <td width="50%"><img src="docs/images/rate-a-class.png" alt="Rate a class"><br><sub><b>Rate a class:</b> the five-step review</sub></td>
+    <td width="50%"><img src="docs/images/class-page.png" alt="Class page"><br><sub><b>Class page:</b> score, reviews, likes and filters</sub></td>
+    <td width="50%"><img src="docs/images/rate-a-class.png" alt="Rate a class"><br><sub><b>Rate a class:</b> professor, details, score and comment</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/images/top-10.png" alt="Top 10"><br><sub><b>Top 10:</b> classes with 20+ scores only</sub></td>
+    <td width="50%"><img src="docs/images/top-10.png" alt="Top 10"><br><sub><b>Top 10:</b> the highest-scored classes</sub></td>
     <td width="50%"><img src="docs/images/phones.png" alt="On a phone"><br><sub><b>On a phone:</b> every page is responsive</sub></td>
   </tr>
 </table>
+
+<sub>Screenshots use the dummy data from <code>./rmc-start.sh seed-db</code>.</sub>
 
 ## Tech stack
 
 | Layer | What we use |
 |---|---|
 | **Frontend** | React 19 (JSX), Vite 8 (dev server and build; proxies `/api` to the backend), oxlint |
-| **Backend** | Python 3.14 managed by [uv](https://docs.astral.sh/uv/), FastAPI (docs at `/docs`), SQLModel, Uvicorn |
+| **Backend** | Python 3.14 managed by [uv](https://docs.astral.sh/uv/), FastAPI (docs at `/docs`), SQLModel, Uvicorn. Every route goes through one shared **Controller**, then the **Service** (rules and checks), then the **Ops** classes (database). |
 | **Database** | PostgreSQL on [Neon](https://neon.tech). Each developer works on their own branch, and every pull request gets a temporary preview branch through GitHub Actions. |
 
 ```
-Browser ──► Vite (React)  :5173 ──/api──►  FastAPI  :2626 ──►  Neon PostgreSQL
+Browser ──► Vite (React) :5173 ──/api──► FastAPI :2626 (routes → Controller → Service → Ops) ──► Neon PostgreSQL
 ```
 
 ## Quick start
 
-You need [uv](https://docs.astral.sh/uv/getting-started/installation/), [Node.js 20+](https://nodejs.org) and [Git](https://git-scm.com). uv installs Python for you.
+You need [uv](https://docs.astral.sh/uv/getting-started/installation/), [Node.js](https://nodejs.org) 20.19+ or 22.13+, and [Git](https://git-scm.com). uv installs Python for you.
 
 ```bash
 git clone https://github.com/createdbyct/IT326_Segfault-Society_ClassProject.git
@@ -83,8 +84,12 @@ cd IT326_Segfault-Society_ClassProject
 
 | | macOS / Linux | Windows (PowerShell) |
 |---|---|---|
-| **1. Set up** (once) | `./setup.sh` | `.\setup.ps1` |
-| **2. Run** | `./dev.sh` | `.\dev.ps1` |
+| **1. Set up** (once) | `./rmc-start.sh setup` | `.\rmc-start.ps1 setup` |
+| **2. Run** | `./rmc-start.sh dev` | `.\rmc-start.ps1 dev` |
+
+Or run `./rmc-start.sh` (Windows: `.\rmc-start.ps1`) on its own for a menu that stays open until you choose `q`: setup, start the app, run tests, change database links, create tables, reset the database, or add dummy data.
+
+**Want something to look at?** Choose **8 (Add dummy data)**: 24 classes at 3 universities with reviews, likes and favorites. Sign in as `alex_r` (or `bri_t`, `chris_k`, `dana_m`, `eli_s`, `fay_w`) with the password `Password1!`.
 
 Setup asks for your Neon `DATABASE_URL`: in Neon, open the project, click **Connect**, and copy the string for your branch. Then open:
 
@@ -92,8 +97,8 @@ Setup asks for your Neon `DATABASE_URL`: in Neon, open the project, click **Conn
 - **API docs:** http://127.0.0.1:2626/docs
 
 > [!NOTE]
-> These are shell scripts, so run them as `./dev.sh` (or `bash dev.sh`), not with `python`.
-> If a script won't run on macOS / Linux, run `chmod +x setup.sh dev.sh` once.
+> These are shell scripts, so run them as `./rmc-start.sh` (or `bash rmc-start.sh`), not with `python`.
+> If it won't run on macOS / Linux, run `chmod +x rmc-start.sh` once.
 
 For everything else (adding tables, packages, resetting your database branch, troubleshooting), see the **[developer guide](docs/DEVELOPMENT.md)**.
 
@@ -101,13 +106,15 @@ For everything else (adding tables, packages, resetting your database branch, tr
 
 ```
 backend/                FastAPI + SQLModel API (port 2626)
-  src/main.py           routes
-  src/models/           database tables
-  init_db.py            create tables · reset_db.py  drop + recreate
-frontend/               React + Vite app (port 5173)
+  src/routes.py         the API routes; each one calls the shared Controller
+  src/controller.py     Controller → src/service.py (rules) → src/operations/ (database)
+  src/models/           database tables (Account, Course, Review, ...)
+  src/testing/          pytest tests (./rmc-start.sh test)
+  init_db.py            create tables · reset_db.py  reset / wipe · seed_db.py  dummy data
+frontend/               React + Vite app (port 5173); src/api/ is the only code that calls the backend
 .github/workflows/      Neon preview branch per pull request
-setup.sh / setup.ps1    one-time setup
-dev.sh / dev.ps1        start backend + frontend together
+rmc-start.sh / .ps1     one script for everything (menu: setup, dev, test, database, dummy data)
+scripts/                the setup, dev, test and db-links scripts the menu runs
 docs/                   developer guide and README images
 ```
 
@@ -115,11 +122,11 @@ docs/                   developer guide and README images
 
 - [x] Brand and design system (the "Cutting Mat" look: green grid, ruler yellow, bold white)
 - [x] Page designs for every screen
-- [x] Dev environment: uv, Vite proxy, setup and run scripts
+- [x] Dev environment: uv, Vite proxy, one `rmc-start` script with a menu
 - [x] Neon database with per-developer and per-PR branches
-- [x] Users table and endpoints
-- [ ] Classes, reviews and favorites tables and endpoints
-- [ ] Frontend pages connected to the API
+- [x] Accounts, classes, professors, universities, reviews, likes and favorites, with tests
+- [x] API through one Controller, with sign-in
+- [x] Frontend pages connected to the API (all 28 use cases)
 - [ ] Deployment
 
 ## Team

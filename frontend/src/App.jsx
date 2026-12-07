@@ -23,6 +23,7 @@ export default function App() {
         <Route path="search" element={<Search />} />
         <Route path="classes/new" element={<RequireAuth><AddClass /></RequireAuth>} />
         <Route path="classes/:id" element={<ClassPage />} />
+        <Route path="classes/:id/edit" element={<RequireAuth><AddClass /></RequireAuth>} />
         <Route path="classes/:id/review" element={<RequireAuth><WriteReview /></RequireAuth>} />
         <Route path="review" element={<RequireAuth><WriteReview /></RequireAuth>} />
         <Route path="top" element={<Rankings dir="top" />} />

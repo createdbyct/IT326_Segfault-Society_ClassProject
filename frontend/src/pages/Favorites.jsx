@@ -1,76 +1,55 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { me } from '../api/index.js';
-import { Button, CourseCard, StatRow, Tag } from '../components/rmc/index.jsx';
+import { classes, me } from '../api/index.js';
+import { Button, CourseCard, Tag } from '../components/rmc/index.jsx';
 import { Empty, ErrorState, Loading } from '../components/States.jsx';
-import { useAuth } from '../auth/AuthContext.jsx';
 import { useToast } from '../lib/toast.jsx';
-import { fmt1, pct, shortDate } from '../lib/format.js';
-import { useApi, useTitle } from '../lib/useApi.js';
+import { useApi, useDebounced, useTitle } from '../lib/useApi.js';
 
 const SORTS = [
-  ['saved', 'Recently saved', (a, b) => b.savedAt.localeCompare(a.savedAt)],
   ['score', 'Highest score', (a, b) => (b.score ?? -1) - (a.score ?? -1)],
-  ['workload', 'Lightest workload', (a, b) => (a.workload ?? 9) - (b.workload ?? 9)],
-  ['code', 'Course number', (a, b) => a.code.localeCompare(b.code, 'en', { numeric: true })],
+  ['code', 'Course code', (a, b) => a.code.localeCompare(b.code, 'en', { numeric: true })],
 ];
 
 export default function Favorites() {
   useTitle('Favorites');
   const toast = useToast();
-  const { refresh } = useAuth();
   const favs = useApi(() => me.favorites(), []);
-  const [sort, setSort] = useState('saved');
-  const [picked, setPicked] = useState([]);
-  const [comparing, setComparing] = useState(false);
-
+  const [sort, setSort] = useState('score');
+  const [swapping, setSwapping] = useState(null);   // the favorite being swapped for another class
   const list = useMemo(() => [...(favs.data || [])].sort(SORTS.find(([k]) => k === sort)[2]), [favs.data, sort]);
-  const chosen = list.filter((c) => picked.includes(c.id));
 
   const remove = async (c) => {
     try {
       await me.removeFavorite(c.id);
       favs.setData((d) => d.filter((x) => x.id !== c.id));
-      setPicked((p) => p.filter((x) => x !== c.id));
-      refresh();
       toast(`${c.code} removed`);
     } catch (e) { toast(e.message); }
   };
-  const togglePick = (id, on) => setPicked((p) => (on ? [...p, id].slice(-3) : p.filter((x) => x !== id)));
+
+  // Use case 21: swap one favorite for another class. The whole list is sent with the new class in its place.
+  const swap = async (oldClass, newClass) => {
+    try {
+      await me.setFavorites((favs.data || []).map((x) => (x.id === oldClass.id ? newClass.id : x.id)));
+      setSwapping(null);
+      favs.reload();
+      toast(`Swapped ${oldClass.code} for ${newClass.code}`);
+    } catch (e) { toast(e.message); }
+  };
 
   return (
     <main id="main" className="page rmc-fade">
-      <div className="between" style={{ alignItems: 'end', gap: 24 }}>
-        <div>
-          <div className="rmc-label eyebrow">Saved classes · {favs.data ? favs.data.length : '…'}</div>
-          <h1 className="h-xl">Favorites</h1>
-          <p className="lede" style={{ maxWidth: 600 }}>Classes you're eyeing for next semester. Compare them side by side before you register.</p>
-        </div>
-        <Button variant="outline" disabled={chosen.length < 2} onClick={() => setComparing((v) => !v)}>
-          {comparing ? 'Hide comparison' : `Compare ${chosen.length || ''} selected`.replace('  ', ' ')}
-        </Button>
+      <div>
+        <div className="rmc-label eyebrow">Saved classes · {favs.data ? favs.data.length : '…'}</div>
+        <h1 className="h-xl">Favorites</h1>
+        <p className="lede" style={{ maxWidth: 600 }}>Classes you're eyeing for next semester.</p>
       </div>
-
-      {comparing && chosen.length >= 2 ? (
-        <section aria-label="Comparison" className="panel rmc-guides" style={{ marginTop: 24, overflowX: 'auto' }}>
-          <div className="grid" style={{ gridTemplateColumns: `repeat(${chosen.length}, minmax(220px, 1fr))`, gap: 20 }}>
-            {chosen.map((c) => (
-              <div key={c.id} className="stack-sm">
-                <Link to={`/classes/${c.id}`} style={{ color: 'var(--text)', textDecoration: 'none', fontWeight: 700, fontSize: 32, letterSpacing: '-0.03em' }}>{c.code}</Link>
-                <div style={{ color: 'var(--text-2)' }}>{c.title}</div>
-                <StatRow items={[{ value: c.score != null ? fmt1(c.score) : '—', label: 'Score' }, { value: fmt1(c.workload), label: 'Workload' }, { value: pct(c.retakePct), label: 'Retake' }]} />
-              </div>
-            ))}
-          </div>
-        </section>
-      ) : null}
 
       <div className="panel between" style={{ marginTop: 28, padding: '12px 16px' }}>
         <div className="row-wrap">
           <span className="rmc-label" style={{ marginRight: 6 }}>Sort</span>
           {SORTS.map(([k, l]) => <Tag key={k} selected={sort === k} onToggle={() => setSort(k)}>{l}</Tag>)}
         </div>
-        <span className="mono-meta" style={{ fontWeight: 700 }}>PICK 2–3 CLASSES TO COMPARE</span>
       </div>
 
       <div style={{ marginTop: 20 }}>
@@ -80,15 +59,15 @@ export default function Favorites() {
           <div className="favgrid">
             {list.map((c) => (
               <div key={c.id} className="fav">
-                <CourseCard code={c.code} title={c.title} department={c.department} score={c.score} reviewCount={c.reviewCount}
-                  wouldRetakePct={c.retakePct} workload={c.workload} difficulty={c.difficulty} quote={c.quote} highlight={c.highlight} to={`/classes/${c.id}`} />
+                <CourseCard code={c.code} title={c.name} department={c.university} score={c.score} reviewCount={c.reviewCount} to={`/classes/${c.id}`} />
                 <div className="fav-bar">
-                  <label className="chk-inline" style={{ font: '700 12px var(--font-mono)', letterSpacing: '0.08em', minHeight: 44 }}>
-                    <input type="checkbox" checked={picked.includes(c.id)} onChange={(e) => togglePick(c.id, e.target.checked)} />COMPARE
-                  </label>
-                  <span className="mono-meta">SAVED {shortDate(c.savedAt)}</span>
-                  <Button variant="text" size="sm" onClick={() => remove(c)}>Remove</Button>
+                  <span />
+                  <div className="row-wrap" style={{ gap: 4 }}>
+                    <Button variant="text" size="sm" aria-expanded={swapping === c.id} onClick={() => setSwapping(swapping === c.id ? null : c.id)}>{swapping === c.id ? 'Cancel swap' : 'Swap'}</Button>
+                    <Button variant="text" size="sm" onClick={() => remove(c)}>Remove</Button>
+                  </div>
                 </div>
+                {swapping === c.id ? <SwapPicker current={c} saved={list} onPick={(n) => swap(c, n)} /> : null}
               </div>
             ))}
             <Link to="/search" className="add-tile">
@@ -100,5 +79,27 @@ export default function Favorites() {
         )}
       </div>
     </main>
+  );
+}
+
+/** Search for the class to put in place of `current` (classes already saved are left out). */
+function SwapPicker({ current, saved, onPick }) {
+  const [q, setQ] = useState('');
+  const typed = useDebounced(q.trim(), 220);
+  const res = useApi(() => (typed ? classes.search({ code: typed }) : null), [typed]);
+  const savedIds = new Set(saved.map((c) => c.id));
+  const options = (res.data || []).filter((c) => !savedIds.has(c.id)).slice(0, 6);
+  return (
+    <div className="panel panel-tight stack-sm" style={{ marginTop: 8 }}>
+      <label className="field"><span className="rmc-label">Swap {current.code} for…</span>
+        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Course code or name" /></label>
+      {options.map((c) => (
+        <button key={c.id} type="button" className="divider-top" onClick={() => onPick(c)}
+          style={{ all: 'unset', boxSizing: 'border-box', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', gap: 12, padding: '10px 0', borderTop: '1px solid var(--grid-major)' }}>
+          <span><b>{c.code}</b> {c.name}</span><span className="mono-meta">{c.university}</span>
+        </button>
+      ))}
+      {res.data && options.length === 0 ? <p className="hint" style={{ margin: 0 }}>No other classes match.</p> : null}
+    </div>
   );
 }
