@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Button } from './rmc/index.jsx';
-import { USE_MOCK } from '../api/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import logoSvg from '../assets/logo.svg?raw';
 
@@ -45,7 +44,6 @@ export default function Layout() {
   return (
     <div className="app rmc-mat">
       <a href="#main" className="sr-only">Skip to content</a>
-      {USE_MOCK ? <div className="mock-banner">SAMPLE DATA · SET VITE_USE_MOCK=false TO USE YOUR BACKEND</div> : null}
       <header className="site-header">
         <div className="site-header-inner">
           <Link to="/" className="site-logo" aria-label="Rate My Classes home"><span className="site-logo-svg" role="img" aria-label="Rate My Classes" dangerouslySetInnerHTML={{ __html: LOGO }} /></Link>

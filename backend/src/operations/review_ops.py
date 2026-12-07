@@ -1,5 +1,6 @@
 from src.database import engine
 from sqlmodel import *
+from sqlalchemy.orm import selectinload
 from src.models.review import Review
 from src.models.review_details import ReviewDetails
 from src.models.professor import Professor
@@ -49,14 +50,17 @@ class ReviewOps():
 
     def delete_review(self, r: "Review"):
         with Session(engine) as session:
+            # Delete the saved copy from this session, so its likes / dislikes are removed with it
+            saved = session.get(Review, r.id)
+            if saved is None:
+                return
             statement = select(ReviewDetails).where(
-                ReviewDetails.review == r
+                ReviewDetails.review == saved
             )
-            results = session.exec(statement)
-            review_details = results.one()
+            review_details = session.exec(statement).one()
 
             session.delete(review_details)
-            session.delete(r)
+            session.delete(saved)
             session.commit()
 
     def get_review_by_id(self, id: int):
@@ -77,7 +81,10 @@ class ReviewOps():
         rating: float = None,
     ):
         with Session(engine) as session:
-            statement = select(Review).join(ReviewDetails)
+            # Load who liked / disliked each review too, so the API can count them
+            statement = select(Review).join(ReviewDetails).options(
+                selectinload(Review.liked_by), selectinload(Review.disliked_by)
+            )
 
             if course_id is not None:
                 statement = statement.join(Course).where(
@@ -192,6 +199,7 @@ class ReviewOps():
                 select(Review)
                 .join(ReviewDetails)
                 .where(ReviewDetails.class_id == course_id)
+                .options(selectinload(Review.liked_by), selectinload(Review.disliked_by))
             )
 
             reviews = session.exec(statement).all()

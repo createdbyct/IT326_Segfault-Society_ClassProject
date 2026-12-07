@@ -1,18 +1,18 @@
 #!/bin/bash
 # Runs the backend tests on a throwaway database. Never touches the DATABASE_URL you develop on.
 #
-#   ./test.sh                      every test file on a temporary SQLite database (fast, no setup)
-#   ./test.sh --neon               the same, on your Neon TEST branch (TEST_DATABASE_URL in backend/.env)
-#   ./test.sh review_ops           one file (any part of its name works)
-#   ./test.sh --neon review_ops    one file on Neon
-#   ./test.sh review_ops -k like   extra words go to pytest (-k picks tests by name, -x stops at the first failure)
+#   ./rmc-start.sh test                      every test file on a temporary SQLite database (fast, no setup)
+#   ./rmc-start.sh test-neon               the same, on your Neon TEST branch (TEST_DATABASE_URL in backend/.env)
+#   ./rmc-start.sh test review_ops           one file (any part of its name works)
+#   ./rmc-start.sh test-neon review_ops    one file on Neon
+#   ./rmc-start.sh test review_ops -k like   extra words go to pytest (-k picks tests by name, -x stops at the first failure)
 #
 # The database is wiped before each file because some tests leave data behind that breaks other files.
-ROOT="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT/backend" || exit 1
 
 if ! command -v uv >/dev/null 2>&1; then
-  echo "❌ uv not found. Run ./setup.sh first."
+  echo "❌ uv not found. Run ./rmc-start.sh setup first."
   exit 1
 fi
 
@@ -112,22 +112,33 @@ else
   cleanup() { rm -f "$DB_FILE"; }
 fi
 
-PYTEST=(uv run --quiet --with pytest --with httpx python -m pytest -p no:cacheprovider)
+PYTEST=(uv run --quiet --with pytest --with httpx2 python -m pytest -p no:cacheprovider)
+
+# Test files in order: the ops tests first, then use cases by number (1-5, 6-10, 11-15, ...).
+# (Plain alphabetical order would put 6-10 after 21-28.)
+sorted_test_files() {
+  for f in src/testing/test_*.py; do
+    n=$(echo "$f" | sed -n 's/.*test_use_cases_\([0-9]*\).*/\1/p')
+    printf '%04d %s\n' "${n:-0}" "$f"
+  done | sort | cut -d' ' -f2-
+}
+ALL_FILES=()
+while IFS= read -r f; do ALL_FILES+=("$f"); done < <(sorted_test_files)
 
 # Pick the files: all of them, or the ones whose name contains the first argument.
 FILES=()
 if [ -n "$1" ] && [[ "$1" != -* ]]; then
-  for f in src/testing/test_*.py; do
+  for f in "${ALL_FILES[@]}"; do
     [[ "$f" == *"$1"* ]] && FILES+=("$f")
   done
   shift
   if [ ${#FILES[@]} -eq 0 ]; then
     echo "❌ No test file matches that name. The files are:"
-    ls src/testing/test_*.py | sed 's|src/testing/||; s|^|   |'
+    printf '%s\n' "${ALL_FILES[@]}" | sed 's|src/testing/||; s|^|   |'
     exit 1
   fi
 else
-  FILES=(src/testing/test_*.py)
+  FILES=("${ALL_FILES[@]}")
 fi
 
 # One file: show every test.
@@ -162,6 +173,6 @@ echo "──── Summary ($MODE) ────"
 printf '%s\n' "${SUMMARY[@]}"
 if [ $FAILED -eq 1 ]; then
   echo
-  [ "$MODE" = neon ] && echo "For details on a failing file: ./test.sh --neon <part of its name>" || echo "For details on a failing file: ./test.sh <part of its name>"
+  [ "$MODE" = neon ] && echo "For details on a failing file: ./rmc-start.sh test-neon <part of its name>" || echo "For details on a failing file: ./rmc-start.sh test <part of its name>"
 fi
 exit $FAILED

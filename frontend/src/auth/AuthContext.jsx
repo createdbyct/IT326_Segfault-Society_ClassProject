@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { auth } from '../api/index.js';
+import { token } from '../api/client.js';
 
 const AuthCtx = createContext(null);
 
@@ -9,7 +10,9 @@ export function AuthProvider({ children }) {
   const [ready, setReady] = useState(false);
 
   const refresh = useCallback(async () => {
-    try { setUser(await auth.me()); } catch { setUser(null); } finally { setReady(true); }
+    // No token, or the backend no longer accepts it (signed out, or the server restarted): treat as signed out.
+    if (!token.get()) { setUser(null); setReady(true); return; }
+    try { setUser(await auth.me()); } catch { token.set(null); setUser(null); } finally { setReady(true); }
   }, []);
   useEffect(() => { refresh(); }, [refresh]);
 

@@ -1,0 +1,131 @@
+Rate My Classes: frontend features that don't match the backend / diagram
+=========================================================================
+The frontend was first built against a pretend API (src/api/mock, since removed).
+These are the features it had that the real backend and class diagram don't
+support. They were taken out of the frontend so it works with the real API.
+Last updated: December 6, 2026.
+
+Use this list to decide what (if anything) to add later. "Needs" says roughly what
+it would take: [UI] frontend only, [API] a new or changed route, [DIAGRAM] new or
+changed methods/attributes in the class diagram (Controller, Service, Ops, models).
+
+
+ALREADY DONE (taken off this list; numbers are kept so "needs #38" still matches)
+-------------------------------------------------------------------------------
+ 1. Review counts on classes            5. University names on classes
+ 2. Like / dislike counts               6. "My reviews" on the account page
+ 3. Undoing a like / dislike            9. Adding professors and universities
+23. "Is it already here?" when adding a class (shows matching classes from search)
+28. Search by name (search matches the course code or the class name)
+    Also added: class names (part of #20), edit / delete class for the person who
+    added it, and swapping a favorite for another class.
+
+
+SMALL GAPS WORTH FIXING FIRST (the trimmed frontend works around these)
+-----------------------------------------------------------------------
+4. Professor name on a review
+   Reviews only carry professor_id, and there's no way to look a professor up by id,
+   so review cards can't show who taught it.
+   Needs: [API] add professor_name to the review JSON (no diagram change), or
+   [DIAGRAM] a get_professor(id) method.
+
+7. Load one review by id (for editing)
+   There's no GET /reviews/{id}; the edit page finds the review by loading the
+   class's reviews instead.
+   Needs: [API] [DIAGRAM] get_review(review_id) (ReviewOps.get_review_by_id exists).
+
+8. Edit all review fields
+   Editing only changes rating and comment (that's what update_class_review takes).
+   Grade, semester, year, textbook, attendance and professor can't be changed.
+   Needs: [API] [DIAGRAM] more parameters on update_class_review
+   (ReviewOps.update_review_details exists).
+
+10. Browse every class
+    An empty search returns nothing, so there's no "browse all classes".
+    Needs: [API] allow an empty code in get_courses (CourseOps.getCourses already
+    returns everything for an empty string).
+
+
+ACCOUNTS
+--------
+11. Sign in with email (the backend uses username).                         [API]
+12. Display name, major, class year, school on the profile.         [API] [DIAGRAM]
+13. ".edu only" school email rule and email verification ("verified student").
+                                                                    [API] [DIAGRAM]
+14. Agree-to-guidelines checkbox at sign up.                                  [UI]
+15. Account stats: helpful votes, classes added (the account page shows how many
+    reviews you've written).                                                  [API]
+16. Notification settings (new reviews on favorites, reminders, helpful votes).
+                                                                    [API] [DIAGRAM]
+17. Privacy setting: show my class year on reviews.                 [API] [DIAGRAM]
+18. Download my data (export as JSON).                                [API] [DIAGRAM]
+19. "Score these next": classes you took but haven't reviewed.        [API] [DIAGRAM]
+
+
+CLASSES
+-------
+20. Department, credits, description, prerequisites, terms offered, number of
+    sections, catalog link (when adding and showing a class). The class name is done.
+                                                                    [API] [DIAGRAM]
+21. Departments list (search filter, browse by department, rankings filter,
+    add-class dropdown).                                            [API] [DIAGRAM]
+22. List of instructors per class, with each instructor's average score and count.
+                                                                    [API] [DIAGRAM]
+24. Moderator review of new classes.                                [API] [DIAGRAM]
+25. "Scores show once 5 students have rated it" minimum.                 [API] [UI]
+26. Rankings need 20+ scores to qualify (backend: any class with a review).   [API]
+27. Rankings: a quote from the top review, and a "what helps" tip for the bottom 10.
+                                                                    [API] [DIAGRAM]
+
+
+SEARCH
+------
+29. Search by instructor.                                                     [API]
+30. Filters: minimum score, maximum workload, tags.                           [API]
+31. Sort by score / most reviewed / lightest workload (the frontend now sorts the
+    results it gets by score or code).                                   [API] [UI]
+32. Paging (page / pageSize / total).                                         [API]
+33. Popular searches.                                                         [UI]
+
+
+REVIEWS
+-------
+34. Workload, difficulty and lecture ratings (1-5 each).            [API] [DIAGRAM]
+35. "Would you take it again?" (Yes / Maybe / No) and the retake percentage.
+                                                                    [API] [DIAGRAM]
+36. Tags ("Lots of homework", "Group projects", ...) and tag counts.  [API] [DIAGRAM]
+37. Highlighted phrase in a review.                                 [API] [DIAGRAM]
+38. Hours per week outside class.                                   [API] [DIAGRAM]
+39. Single "Helpful" vote (the backend has Like and Dislike instead; the frontend
+    now uses Like / Dislike with counts).
+40. Report a review.                                                [API] [DIAGRAM]
+41. Review created date, and sorting by newest / lowest score.  [API] [DIAGRAM]
+42. Author's class year shown on reviews ("Sophomore").             [API] [DIAGRAM]
+43. Class page review filters by instructor and term (the frontend now uses the
+    backend's filters: semester, year, grade, textbook, attendance, min rating).
+
+
+HOME PAGE
+---------
+44. Site numbers: classes rated, scores logged, departments, scored this term.
+                                                                              [API]
+45. "Fresh reviews" feed of the latest reviews across all classes.            [API]
+46. "Weigh your semester" tool (adds up hours per week).   needs #38 and #20 credits
+47. "Light-load roulette" (random class scored 4+ with low workload).    needs #34
+48. Home page heroes that use departments and recent review lines (the board,
+    ruler, deck and scrolling quotes). Class names and review counts now exist.
+                                                                  needs #21, #45
+
+
+FAVORITES
+---------
+49. "Saved on" date and sort by recently saved.                     [API] [DIAGRAM]
+50. Compare 2-3 favorites side by side (needs more than a score to be useful:
+    workload, retake, ...).                                       needs #34, #35
+
+
+OTHER
+-----
+51. Sample-data mode (VITE_USE_MOCK): a pretend backend in the browser for demos.
+    It matched the old pretend API, so it was removed. It would need rewriting
+    to match the real API.                                                    [UI]

@@ -1,6 +1,6 @@
-from typing import Optional
+from typing import List, Optional
 
-from sqlalchemy import inspect
+from sqlalchemy import func, inspect
 from sqlmodel import Session, select
 
 from src.database import engine
@@ -27,10 +27,11 @@ class UniversityOps:
         with Session(engine) as session:
             return session.get(University, university_id)
 
-    # Gets a university by its name.
+    # Gets a university by its exact name. Returns None if there isn't one.
     def getUniversityByName(self, name: str) -> Optional[University]:
         with Session(engine) as session:
-            statement = select(University).where(University.name == name)
+            # Ignores upper / lower case: "illinois state university" finds "Illinois State University"
+            statement = select(University).where(func.lower(University.name) == (name or "").strip().lower())
             return session.exec(statement).first()
 
     # Updates a university's name.

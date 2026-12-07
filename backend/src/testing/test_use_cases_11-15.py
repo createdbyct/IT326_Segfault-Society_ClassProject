@@ -328,7 +328,7 @@ def test_create_review_for_valid_inputs():
     data = create_review_test_data()
 
     # test method
-    test_id = controller.create_review(
+    test_id = controller.create_reviews(
         course_id=data["course_id"],
         account_id=data["author_id"],
         grade_received="A-",
@@ -386,7 +386,7 @@ def test_create_review_for_invalid_rating():
 
     # test method
     try:
-        controller.create_review(
+        controller.create_reviews(
             course_id=data["course_id"],
             account_id=data["author_id"],
             grade_received="A",

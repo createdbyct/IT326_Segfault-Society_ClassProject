@@ -147,7 +147,6 @@ img { max-width: 100%; }
 .skeleton { background: var(--panel); border: 1.5px solid var(--grid-major); min-height: 120px; animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.55; } }
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ruler); color: var(--on-ruler); font-weight: 700; padding: 12px 20px; border-radius: 3px; box-shadow: var(--shadow-lift); z-index: 50; max-width: calc(100vw - 32px); }
-.mock-banner { background: var(--ruler); color: var(--on-ruler); font: 700 11px var(--font-mono); letter-spacing: 0.1em; text-align: center; padding: 6px 12px; }
 
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
 

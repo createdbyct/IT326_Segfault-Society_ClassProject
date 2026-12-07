@@ -7,7 +7,7 @@ import { HeroSearch, prefersReducedMotion } from './shared.jsx';
 // Where the site numbers sit in this hero. Preview the others with ?stats=bar | inline | eyebrow.
 export const STATS_DEFAULT = 'inline';
 
-const CODES = ['CS 240', 'Calculus II', 'PSY 110', 'Gen Chem', 'ENG 101', 'Statistics'];
+const CODES = ['IT326', 'CS', 'MAT', 'PSY', 'ENG', 'IT'];  // search matches course codes
 
 export default function QuestionHero({ reviews = [], stats }) {
   const [params] = useSearchParams();
@@ -35,7 +35,7 @@ export default function QuestionHero({ reviews = [], stats }) {
         </div>
         <h1 id="hero-title" className="hero-title hero-q-title">What are you taking<br /><span>next semester?</span></h1>
         <HeroSearch big placeholder={`Try “${CODES[i]}”`} className="hero-q-search" />
-        <p className="hero-q-sub mono-meta">Or browse the <Link to="/top">top 10</Link> · <Link to="/bottom">bottom 10</Link> · <Link to="/search?all=1">every class</Link></p>
+        <p className="hero-q-sub mono-meta">Or browse the <Link to="/top">top 10</Link> · <Link to="/bottom">bottom 10</Link> · <Link to="/classes/new">add a class</Link></p>
         {statsStyle === 'inline' && items ? (
           <dl className="hero-stats-inline">
             {items.map(([v, l]) => <div key={l}><dd>{v.toLocaleString()}</dd><dt>{l}</dt></div>)}

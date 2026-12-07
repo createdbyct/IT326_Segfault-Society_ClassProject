@@ -32,6 +32,7 @@
 .rmc-btn-outline:hover { background: var(--hover-tint); border-color: var(--text); color: var(--text); }
 .rmc-btn-text { background: transparent; border-color: transparent; color: var(--link); padding-left: 6px; padding-right: 6px; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; }
 .rmc-btn-text:hover { background: transparent; border-color: transparent; color: var(--link); text-decoration-thickness: 3px; }
+.rmc-btn-text[aria-pressed="true"], .rmc-btn-text[aria-pressed="true"]:hover { background: var(--ruler); color: var(--on-ruler); text-decoration: none; }
 .rmc-btn-sm { font-size: 15px; min-height: 36px; padding: 6px 14px; }
 .rmc-btn-lg { font-size: 19px; min-height: 54px; padding: 14px 30px; }
 

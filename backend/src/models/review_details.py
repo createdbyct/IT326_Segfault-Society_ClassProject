@@ -80,7 +80,7 @@ class ReviewDetails(SQLModel, table=True):
     def get_semester_taken(self):
         return self.semester_taken
 
-    def get_year_teken(self):
+    def get_year_taken(self):
         return self.year_taken
 
     def get_textbook_required(self):

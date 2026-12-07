@@ -1,6 +1,6 @@
 from sqlmodel import *
 from src.database import engine
-from typing import List, TYPE_CHECKING
+from typing import List, Optional, TYPE_CHECKING
 from src.models.university import University
 from src.models.link_tables import FavoriteCourse
 
@@ -15,6 +15,10 @@ class Course(SQLModel, table=True):
 
     id: int = Field(default=None, primary_key=True)
     code: str = Field(index=True, nullable=False)
+    name: str = Field(default="", nullable=False)   # e.g. "Software Engineering"
+    # The account that added the class; only it can edit or delete the class.
+    # If that account is deleted, this goes back to empty.
+    created_by_account_id: Optional[int] = Field(default=None, foreign_key="Accounts.id", ondelete="SET NULL")
     university_id: int = Field(default=None, foreign_key="Universities.id")
     university: "University" = Relationship(back_populates="courses")
     rating: float = Field(default=0.0, index=True)
@@ -23,8 +27,8 @@ class Course(SQLModel, table=True):
 
     # Constructor
 
-    def __init__(self, code: str, university: University, rating: float = 0.0):
-        super().__init__(code=code, university=university, rating=rating)
+    def __init__(self, code: str, university: University, rating: float = 0.0, name: str = "", created_by_account_id: int = None):
+        super().__init__(code=code, university=university, rating=rating, name=name, created_by_account_id=created_by_account_id)
 
     # Methods
 
@@ -35,11 +39,13 @@ class Course(SQLModel, table=True):
             session.commit()
             return self.rating
 
-    def update_details(self, s: str, university: University) -> "Course":
+    def update_details(self, s: str, university: University, name: str = None) -> "Course":
         if s is not None:
             self.code = s
         if university is not None:
             self.university = university
+        if name is not None:
+            self.name = name
         return self
 
     def add_review(self, rd: "ReviewDetails") -> None:

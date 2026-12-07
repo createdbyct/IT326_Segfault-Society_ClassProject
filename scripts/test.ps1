@@ -1,17 +1,17 @@
 # Runs the backend tests on a throwaway database. Never touches the DATABASE_URL you develop on.
 #
-#   .\test.ps1                      every test file on a temporary SQLite database (fast, no setup)
-#   .\test.ps1 --neon               the same, on your Neon TEST branch (TEST_DATABASE_URL in backend\.env)
-#   .\test.ps1 review_ops           one file (any part of its name works)
-#   .\test.ps1 --neon review_ops    one file on Neon
-#   .\test.ps1 review_ops -k like   extra words go to pytest (-k picks tests by name, -x stops at the first failure)
+#   .\rmc-start.ps1 test                      every test file on a temporary SQLite database (fast, no setup)
+#   .\rmc-start.ps1 test-neon               the same, on your Neon TEST branch (TEST_DATABASE_URL in backend\.env)
+#   .\rmc-start.ps1 test review_ops           one file (any part of its name works)
+#   .\rmc-start.ps1 test-neon review_ops    one file on Neon
+#   .\rmc-start.ps1 test review_ops -k like   extra words go to pytest (-k picks tests by name, -x stops at the first failure)
 #
 # The database is wiped before each file because some tests leave data behind that breaks other files.
-$Root = $PSScriptRoot
+$Root = Split-Path -Parent $PSScriptRoot
 Set-Location "$Root\backend"
 
 if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
-  Write-Host "uv not found. Run .\setup.ps1 first." -ForegroundColor Yellow
+  Write-Host "uv not found. Run .\rmc-start.ps1 setup first." -ForegroundColor Yellow
   exit 1
 }
 
@@ -107,10 +107,14 @@ function Reset-TestDb {
 }
 function Remove-TestDb { if ($Mode -ne "neon") { Remove-Item $DbFile -ErrorAction SilentlyContinue } }
 
-$Pytest = @("run", "--quiet", "--with", "pytest", "--with", "httpx", "python", "-m", "pytest", "-p", "no:cacheprovider")
+$Pytest = @("run", "--quiet", "--with", "pytest", "--with", "httpx2", "python", "-m", "pytest", "-p", "no:cacheprovider")
 
 # Pick the files: all of them, or the ones whose name contains the first argument.
-$All = Get-ChildItem "src\testing\test_*.py" | ForEach-Object { "src/testing/$($_.Name)" }
+# Test files in order: the ops tests first, then use cases by number (1-5, 6-10, 11-15, ...).
+# (Plain alphabetical order would put 6-10 after 21-28.)
+$All = Get-ChildItem "src\testing\test_*.py" |
+  Sort-Object { if ($_.Name -match 'test_use_cases_(\d+)') { [int]$Matches[1] } else { 0 } }, Name |
+  ForEach-Object { "src/testing/$($_.Name)" }
 if ($Extra.Count -gt 0 -and -not "$($Extra[0])".StartsWith("-")) {
   $Files = @($All | Where-Object { $_ -like "*$($Extra[0])*" })
   $Extra = @($Extra | Select-Object -Skip 1)
@@ -156,7 +160,7 @@ Write-Host "---- Summary ($Mode) ----"
 $Summary | ForEach-Object { if ($_ -like "PASS*") { Write-Host $_ -ForegroundColor Green } else { Write-Host $_ -ForegroundColor Red } }
 if ($Failed) {
   Write-Host ""
-  if ($Mode -eq "neon") { Write-Host "For details on a failing file: .\test.ps1 --neon <part of its name>" } else { Write-Host "For details on a failing file: .\test.ps1 <part of its name>" }
+  if ($Mode -eq "neon") { Write-Host "For details on a failing file: .\rmc-start.ps1 test-neon <part of its name>" } else { Write-Host "For details on a failing file: .\rmc-start.ps1 test <part of its name>" }
   exit 1
 }
 exit 0
