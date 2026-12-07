@@ -53,7 +53,7 @@ How the pages treat the data:
 - Classes come with `review_count` and the `university` name. Until a class has a review, the pages show "Not enough scores yet" instead of its 0.0 rating.
 - Your own reviews are the ones whose `account_id` matches yours; they get Edit and Delete buttons on the class page.
 - Reviews come with `likes`, `dislikes`, `liked_by_me` and `disliked_by_me` (the last two only when you're signed in).
-- Features the backend doesn't have yet (titles, departments, tags, stats, ...) were taken out. The list of them is in `docs/frontend_features_not_in_backend.txt`.
+- Features the backend doesn't have yet (departments, tags, stats, ...) were taken out of the first designs.
 
 ## Home page hero
 

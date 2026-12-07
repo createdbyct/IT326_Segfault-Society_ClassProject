@@ -136,7 +136,8 @@ frontend/
   src/pages/        one file per page
   vite.config.js    dev server + /api proxy
 docs/
-  frontend_features_not_in_backend.txt   features from the first designs the backend doesn't have yet
+  DEVELOPMENT.md    this guide
+  images/           README screenshots and logos
 ```
 
 ## Backend commands
