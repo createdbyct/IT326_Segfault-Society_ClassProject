@@ -1,13 +1,12 @@
-import { Link } from 'react-router-dom';
 import { Button } from '../components/rmc/index.jsx';
 import { PROJECT, TEAM } from '../content/about.js';
 import { initials } from '../lib/format.js';
 import { useTitle } from '../lib/useApi.js';
 
 const WHY = [
-  ['Classes, not people', 'Most rating sites score professors. We wanted to score the class itself: the workload, the difficulty, and whether students would take it again.'],
+  ['Classes, not people', 'Most rating sites score professors. We wanted to score the class itself: how students rated it, the grades they got, and whether you need the textbook or have to show up.'],
   ['Before you register', 'Registration is a guess. A few honest numbers from students who already sat through it make that guess a lot better.'],
-  ['Fair by design', 'Reviews are anonymous, scores only show once 5 students have rated a class, and the top and bottom 10 need at least 20 scores.'],
+  ['Fair by design', "Reviews are anonymous, every score is the average of real students' reviews, and only the person who wrote a review can change or delete it."],
 ];
 
 export default function About() {
@@ -63,7 +62,6 @@ export default function About() {
           <Button to="/search">Find a class</Button>
         </div>
       </section>
-      <p className="mono-meta" style={{ marginTop: 20 }}>Questions or a review that breaks the rules? <Link to="/search">Report it from the class page.</Link></p>
     </main>
   );
 }
