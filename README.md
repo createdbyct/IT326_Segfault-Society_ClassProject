@@ -115,7 +115,7 @@ frontend/               React + Vite app (port 5173); src/api/ is the only code 
 .github/workflows/      Neon preview branch per pull request
 rmc-start.sh / .ps1     one script for everything (menu: setup, dev, test, database, dummy data)
 scripts/                the setup, dev, test and db-links scripts the menu runs
-docs/                   developer guide, README images, frontend features not in the backend yet
+docs/                   developer guide and README images
 ```
 
 ## Project status
@@ -128,8 +128,6 @@ docs/                   developer guide, README images, frontend features not in
 - [x] API through one Controller, with sign-in
 - [x] Frontend pages connected to the API (all 28 use cases)
 - [ ] Deployment
-
-Features the first page designs had that the backend doesn't support yet are listed in [docs/frontend_features_not_in_backend.txt](docs/frontend_features_not_in_backend.txt).
 
 ## Team
 
